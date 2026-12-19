@@ -208,8 +208,13 @@ export const GtaHud: React.FC<GtaHudProps> = ({
     <div className="hud-speedo-wrap pointer-events-none shrink-0 mb-0.5">
       <div className="flex items-end gap-1.5">
         {isCar && (
-          <div className="mb-1 bg-[#facc15] text-[#090b10] px-1.5 py-0.5 border border-[#090b10] font-gta-display font-extrabold text-[10px] leading-none tracking-wide shadow">
-            {hud.vehiclePlate}
+          <div className="mb-1 flex items-center gap-1">
+            <span className="bg-[#090b10]/85 border border-white/25 px-1.5 py-0.5 font-gta-hud font-bold text-[9px] text-white/90 leading-none uppercase tracking-wider">
+              {hud.vehicleKind}
+            </span>
+            <span className="bg-[#facc15] text-[#090b10] px-1.5 py-0.5 border border-[#090b10] font-gta-display font-extrabold text-[10px] leading-none tracking-wide shadow">
+              {hud.vehiclePlate}
+            </span>
           </div>
         )}
         {isAir && (

@@ -416,7 +416,7 @@ export function poseJoints(l: HumanLimbs) {
 // VEHICLES (SPORT, SUV, TAXI, BUS COLOMBIANO, POLICÍA NACIONAL)
 // ============================================================
 
-export type VehicleType = 'sport' | 'suv' | 'taxi' | 'bus' | 'police';
+export type VehicleType = 'supercar' | 'sport' | 'suv' | 'taxi' | 'bus' | 'police';
 
 export interface VehicleResult {
   group: THREE.Group;
@@ -458,14 +458,14 @@ export function createVehicle(
       ? 0xf8fafc
       : type === 'bus'
       ? 0xe2e8f0
-      : opts.color ?? 0x1e40af;
+      : opts.color ?? (type === 'supercar' ? 0xfacc15 : 0x1e40af);
 
   const bodyMat = new THREE.MeshPhysicalMaterial({
     color: baseColor,
-    metalness: type === 'bus' ? 0.35 : 0.6,
-    roughness: type === 'bus' ? 0.42 : 0.28,
+    metalness: type === 'bus' ? 0.35 : type === 'supercar' ? 0.78 : 0.62,
+    roughness: type === 'bus' ? 0.42 : type === 'supercar' ? 0.16 : 0.26,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
+    clearcoatRoughness: type === 'supercar' ? 0.04 : 0.08,
   });
 
   const glassMat = new THREE.MeshPhysicalMaterial({
@@ -586,7 +586,22 @@ export function createVehicle(
   } else {
     // Sleek beveled ExtrudeGeometry silhouette for Sport / SUV / Taxi / Policía
     const shape = new THREE.Shape();
-    if (type === 'suv' || type === 'police') {
+    const isSuper = type === 'supercar';
+    const isTall = type === 'suv' || type === 'police';
+    if (isSuper) {
+      // Dramatic low-slung Lamborghini wedge silhouette
+      shape.moveTo(-2.38, 0.24);
+      shape.lineTo(2.42, 0.24);
+      shape.lineTo(2.58, 0.44);
+      shape.lineTo(2.4, 0.62);
+      shape.lineTo(1.18, 0.88);
+      shape.lineTo(0.24, 1.24);
+      shape.lineTo(-0.82, 1.23);
+      shape.lineTo(-2.12, 0.94);
+      shape.lineTo(-2.46, 0.76);
+      shape.lineTo(-2.48, 0.36);
+      shape.closePath();
+    } else if (isTall) {
       shape.moveTo(-2.32, 0.36);
       shape.lineTo(2.32, 0.36);
       shape.quadraticCurveTo(2.48, 0.36, 2.48, 0.66);
@@ -612,24 +627,27 @@ export function createVehicle(
     }
 
     const bodyGeo = new THREE.ExtrudeGeometry(shape, {
-      depth: 1.92,
+      depth: isSuper ? 2.08 : 1.92,
       bevelEnabled: true,
-      bevelThickness: 0.14,
-      bevelSize: 0.1,
+      bevelThickness: isSuper ? 0.12 : 0.14,
+      bevelSize: isSuper ? 0.08 : 0.1,
       bevelSegments: 3,
     });
-    bodyGeo.translate(0, 0, -0.96);
+    bodyGeo.translate(0, 0, isSuper ? -1.04 : -0.96);
     bodyGeo.rotateY(-Math.PI / 2);
 
     const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
     group.add(bodyMesh);
 
     // Cabin glass block + side windows + angled windshield
-    const cabinH = type === 'suv' || type === 'police' ? 0.55 : 0.42;
-    const cabinL = type === 'suv' || type === 'police' ? 2.4 : 1.7;
-    const cabinY = type === 'suv' || type === 'police' ? 1.5 : 1.26;
-    const cabinGlass = new THREE.Mesh(new THREE.BoxGeometry(1.96, cabinH, cabinL), glassMat);
-    cabinGlass.position.set(0, cabinY, -0.25);
+    const cabinH = isSuper ? 0.28 : isTall ? 0.55 : 0.42;
+    const cabinL = isSuper ? 1.55 : isTall ? 2.4 : 1.7;
+    const cabinY = isSuper ? 1.06 : isTall ? 1.5 : 1.26;
+    const cabinGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(isSuper ? 1.88 : 1.96, cabinH, cabinL),
+      glassMat
+    );
+    cabinGlass.position.set(0, cabinY, isSuper ? -0.18 : -0.25);
     group.add(cabinGlass);
 
     // Windshield & rear window flush panels
@@ -648,7 +666,10 @@ export function createVehicle(
       p.position.set(0, (y1 + y2) / 2 + ny * 0.125, (z1 + z2) / 2 + nz * 0.125);
       group.add(p);
     };
-    if (type === 'suv' || type === 'police') {
+    if (isSuper) {
+      addGlassSlope(0.86, 1.16, 1.22, 0.26, 0.86);
+      addGlassSlope(0.95, -2.02, 1.21, -0.86, 0.82);
+    } else if (isTall) {
       addGlassSlope(1.25, 1.15, 1.8, 0.66, 0.9);
       addGlassSlope(1.2, -2.28, 1.8, -1.86, 0.9);
     } else {
@@ -792,8 +813,67 @@ export function createVehicle(
       group.add(mirror);
     });
 
-    // Sport spoiler on player car
-    if (opts.isPlayer) {
+    // Supercar (Lamborghini) aero kit: carbon splitter, side intakes, V12 louvers, diffuser, quad exhaust & GT wing
+    if (isSuper) {
+      const carbonMat = new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: 0.42, metalness: 0.48 });
+      const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.06, 0.42), carbonMat);
+      splitter.position.set(0, 0.23, 2.52);
+      group.add(splitter);
+      const diffuser = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.22, 0.24), carbonMat);
+      diffuser.position.set(0, 0.33, -2.52);
+      group.add(diffuser);
+      [-1, 1].forEach((s) => {
+        const intake = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 1.05), carbonMat);
+        intake.position.set(s * 1.14, 0.64, -0.78);
+        group.add(intake);
+        const sideBlade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 2.45), carbonMat);
+        sideBlade.position.set(s * 1.18, 0.24, 0.05);
+        group.add(sideBlade);
+        [-0.22, -0.44].forEach((exX) => {
+          const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.26, 8), chromeMat);
+          pipe.rotation.x = Math.PI / 2;
+          pipe.position.set(s * Math.abs(exX), 0.38, -2.6);
+          group.add(pipe);
+        });
+      });
+      // Rear engine deck louvers
+      for (let lv = 0; lv < 4; lv++) {
+        const louver = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.035, 0.14), carbonMat);
+        louver.position.set(0, 1.12 - lv * 0.055, -1.12 - lv * 0.24);
+        louver.rotation.x = -0.22;
+        group.add(louver);
+      }
+      // Aggressive GT Wing
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.065, 0.42), carbonMat);
+      wing.position.set(0, 1.24, -2.28);
+      wing.rotation.x = 0.08;
+      group.add(wing);
+      [-0.78, 0.78].forEach((sx) => {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.38, 0.22), carbonMat);
+        strut.position.set(sx, 1.04, -2.22);
+        group.add(strut);
+        const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.52), bodyMat);
+        endplate.position.set(sx > 0 ? 1.12 : -1.12, 1.24, -2.28);
+        group.add(endplate);
+      });
+      // Signature sharp Y-shaped LED DRL accents
+      [-0.76, 0.76].forEach((lx) => {
+        const yLed = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.07, 0.1), headMat);
+        yLed.position.set(lx, 0.56, 2.54);
+        yLed.rotation.z = lx > 0 ? 0.2 : -0.2;
+        group.add(yLed);
+      });
+    } else if (type === 'suv') {
+      // Mafia / armored 4x4 roof rails & bull bar
+      [-0.72, 0.72].forEach((rx) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 2.25), darkTrim);
+        rail.position.set(rx, 1.98, -0.55);
+        group.add(rail);
+      });
+      const bullBar = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.38, 0.14), chromeMat);
+      bullBar.position.set(0, 0.68, 2.66);
+      group.add(bullBar);
+    } else if (opts.isPlayer) {
       const wing = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.075, 0.36), darkTrim);
       wing.position.set(0, 1.25, -2.24);
       group.add(wing);
@@ -843,12 +923,16 @@ export function createVehicle(
     rimGeo.rotateZ(Math.PI / 2);
     const discGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.22, 12);
     discGeo.rotateZ(Math.PI / 2);
+    const wheelOffset = isSuper ? 1.12 : 1.04;
     const wheelCoords = [
-      { x: -1.04, y: 0.44, z: 1.48, front: true },
-      { x: 1.04, y: 0.44, z: 1.48, front: true },
-      { x: -1.04, y: 0.44, z: -1.46, front: false },
-      { x: 1.04, y: 0.44, z: -1.46, front: false },
+      { x: -wheelOffset, y: 0.44, z: 1.48, front: true },
+      { x: wheelOffset, y: 0.44, z: 1.48, front: true },
+      { x: -wheelOffset, y: 0.44, z: -1.46, front: false },
+      { x: wheelOffset, y: 0.44, z: -1.46, front: false },
     ];
+    const superSpokeMat = isSuper
+      ? new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.2 })
+      : rimMat;
     wheelCoords.forEach((wp) => {
       const pivot = new THREE.Group();
       pivot.position.set(wp.x, wp.y, wp.z);
@@ -856,9 +940,13 @@ export function createVehicle(
       wheel.add(new THREE.Mesh(tireGeo, tireMat));
       wheel.add(new THREE.Mesh(rimGeo, darkTrim));
       wheel.add(new THREE.Mesh(discGeo, chromeMat));
-      for (let sp = 0; sp < 5; sp++) {
-        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.055, 0.065), rimMat);
-        spoke.rotation.x = sp * 1.2566;
+      const spokeCount = isSuper ? 7 : 5;
+      for (let sp = 0; sp < spokeCount; sp++) {
+        const spoke = new THREE.Mesh(
+          new THREE.BoxGeometry(0.35, 0.05, 0.06),
+          superSpokeMat
+        );
+        spoke.rotation.x = sp * ((Math.PI * 2) / spokeCount);
         wheel.add(spoke);
       }
       // Subtle hubcap ring

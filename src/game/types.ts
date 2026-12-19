@@ -31,7 +31,7 @@ export interface MissionDef {
   title: string;
   description: string;
   reward: number;
-  kind: 'drive' | 'escape' | 'boat' | 'heli' | 'fight';
+  kind: 'drive' | 'escape' | 'boat' | 'heli' | 'fight' | 'mafia_hit' | 'heist' | 'steal';
   targetX: number;
   targetZ: number;
   targetY?: number;

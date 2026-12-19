@@ -57,26 +57,65 @@ const REGIONS: Record<string, string> = {
   '1,1': 'ITAGÜÍ',
 };
 
+const VEHICLE_SPECS: Record<
+  VehicleType,
+  { label: string; maxSpeed: number; accel: number; grip: number; radius: number }
+> = {
+  supercar: { label: 'Lamborghini', maxSpeed: 80.0, accel: 25.0, grip: 11.4, radius: 2.35 },
+  sport: { label: 'Deportivo', maxSpeed: 60.0, accel: 18.0, grip: 9.8, radius: 2.35 },
+  police: { label: 'Patrulla', maxSpeed: 62.0, accel: 19.0, grip: 10.0, radius: 2.4 },
+  suv: { label: 'Camioneta 4x4', maxSpeed: 51.0, accel: 15.5, grip: 8.6, radius: 2.5 },
+  taxi: { label: 'Taxi MDE', maxSpeed: 47.0, accel: 15.0, grip: 9.5, radius: 2.3 },
+  bus: { label: 'Buseta', maxSpeed: 34.0, accel: 10.0, grip: 7.4, radius: 3.4 },
+};
+
 const MISSIONS: MissionDef[] = [
   {
-    id: 'entrega_poblado',
-    title: 'Entrega en El Poblado',
-    description: 'Llega rápido al punto en Torre Coltejer.',
-    reward: 120000,
-    kind: 'drive',
+    id: 'ajuste_cuentas',
+    title: 'Ajuste de Cuentas',
+    description: 'Elimina a 3 jefes rivales marcados en rojo por la ciudad.',
+    reward: 280000,
+    kind: 'mafia_hit',
+    targetX: 220,
+    targetZ: 460,
+  },
+  {
+    id: 'golpe_banco',
+    title: 'Golpe al Banco Central',
+    description: 'Asalta el Banco en Centro y escapa de la policía.',
+    reward: 380000,
+    kind: 'heist',
     targetX: 255,
-    targetZ: -20,
+    targetZ: -75,
+  },
+  {
+    id: 'robo_supercar',
+    title: 'Encargo: Lamborghini',
+    description: 'Lleva el superauto hasta el garaje secreto en Laureles.',
+    reward: 260000,
+    kind: 'steal',
+    targetX: -500,
+    targetZ: 500,
     timeLimit: 75,
   },
   {
-    id: 'expres_estadio',
-    title: 'Expreso al Estadio',
-    description: 'Conduce hasta el Estadio Atanasio Girardot.',
-    reward: 180000,
+    id: 'pelea_laureles',
+    title: 'Respeto en la Calle',
+    description: 'Derrota a 3 rivales a golpes (botón GOLPEAR / E).',
+    reward: 200000,
+    kind: 'fight',
+    targetX: 170,
+    targetZ: 500,
+  },
+  {
+    id: 'carrera_oriental',
+    title: 'Carrera por la Oriental',
+    description: 'Cruza la ciudad a máxima velocidad hasta Torre Coltejer.',
+    reward: 190000,
     kind: 'drive',
-    targetX: -255,
+    targetX: 255,
     targetZ: -20,
-    timeLimit: 85,
+    timeLimit: 55,
   },
   {
     id: 'fuga_policia',
@@ -89,7 +128,7 @@ const MISSIONS: MissionDef[] = [
   },
   {
     id: 'lancha_rio',
-    title: 'Ruta del Río Medellín',
+    title: 'Fuga por el Río',
     description: 'Toma una lancha en el muelle y cruza 3 boyas.',
     reward: 220000,
     kind: 'boat',
@@ -103,8 +142,8 @@ const MISSIONS: MissionDef[] = [
   },
   {
     id: 'vuelo_medellin',
-    title: 'Sobrevuelo Valle de Aburrá',
-    description: 'Despega en helicóptero o avión y cruza 3 aros.',
+    title: 'Operación Aérea',
+    description: 'Vuela sobre el Valle de Aburrá y cruza 3 puntos.',
     reward: 350000,
     kind: 'heli',
     targetX: 120,
@@ -114,15 +153,6 @@ const MISSIONS: MissionDef[] = [
       { x: 255, z: -110, y: 65 },
       { x: -255, z: -110, y: 42 },
     ],
-  },
-  {
-    id: 'pelea_laureles',
-    title: 'Respeto en la Calle',
-    description: 'Derrota a 3 rivales a golpes (botón GOLPEAR / E).',
-    reward: 200000,
-    kind: 'fight',
-    targetX: 170,
-    targetZ: 500,
   },
 ];
 
@@ -255,6 +285,9 @@ interface Pedestrian {
   hp: number;
   hostile: boolean;
   punchCd: number;
+  pauseT: number;
+  turnCd: number;
+  isMafiaTarget: boolean;
 }
 
 interface PoliceOfficer {
@@ -421,7 +454,9 @@ export class MedellinGameEngine {
   private toast: string | null = null;
   private toastTimer = 0;
   private vehiclePlate = 'MDE 428';
-  private vehicleKind = 'Deportivo';
+  private vehicleKind = 'Lamborghini';
+  private vehicleType: VehicleType = 'supercar';
+  private heistStage = 0;
 
   private carState = {
     x: 170,
@@ -435,8 +470,9 @@ export class MedellinGameEngine {
     lastSpeed: 0,
     radius: 2.35,
     steerVisual: 0,
-    maxSpeed: 54.0,
-    accel: 16.5,
+    maxSpeed: 80.0,
+    accel: 25.0,
+    grip: 11.4,
     damage: 0,
     roll: 0,
     pitch: 0,
@@ -447,6 +483,7 @@ export class MedellinGameEngine {
     deadT: 0,
     exploded: false,
     fireT: 0,
+    fallPeakY: 0,
   };
 
   private personState = {
@@ -457,6 +494,7 @@ export class MedellinGameEngine {
     angle: -Math.PI / 2,
     speed: 0,
     radius: 0.7,
+    fallPeakY: 0,
   };
 
   private cleanupListeners: (() => void)[] = [];
@@ -863,7 +901,16 @@ export class MedellinGameEngine {
       const hh = t * (680 + 440 * (nz(x, z) * 0.5 + 0.5)) + t * Math.abs(nz(x * 1.9, z * 1.9)) * 150;
       tp.setY(i, hh - 0.16);
       const k = Math.min(1, hh / 920);
-      const col = k < 0.3 ? [0.8, 0.94, 0.72] : k < 0.65 ? [0.64, 0.78, 0.52] : [0.72, 0.68, 0.6];
+      // Richer layered Valle de Aburrá mountain shading (lush tropical valley slopes → deep forest → rocky mist peak)
+      const ridge = nz(x * 0.004, z * 0.004) * 0.08;
+      const col =
+        k < 0.18
+          ? [0.68, 0.86, 0.58]
+          : k < 0.42
+          ? [0.46 + ridge, 0.68 + ridge, 0.42]
+          : k < 0.72
+          ? [0.36 + ridge, 0.52 + ridge, 0.34]
+          : [0.58, 0.54, 0.49];
       tcol[i * 3] = col[0];
       tcol[i * 3 + 1] = col[1];
       tcol[i * 3 + 2] = col[2];
@@ -1213,8 +1260,12 @@ export class MedellinGameEngine {
               c: col,
             });
             this.addBoxCollider(bx, bz, w, d, 'building', h);
-            roofs.push({ x: bx + (rnd() - 0.5) * w * 0.25, y: h + 1.2, z: bz, sx: w * 0.34, sy: 2.4, sz: d * 0.34 });
-            if (h > 55) roofs.push({ x: bx, y: h + 8.5, z: bz, sx: 0.4, sy: 15, sz: 0.4 });
+            // Rooftop parapet trim + AC penthouse + water tank + antenna on tall skyscrapers
+            roofs.push({ x: bx, y: h + 0.55, z: bz + d / 2 - 0.5, sx: w, sy: 1.1, sz: 1.0 });
+            roofs.push({ x: bx, y: h + 0.55, z: bz - d / 2 + 0.5, sx: w, sy: 1.1, sz: 1.0 });
+            roofs.push({ x: bx + (rnd() - 0.5) * w * 0.25, y: h + 1.25, z: bz, sx: w * 0.3, sy: 2.5, sz: d * 0.28 });
+            roofs.push({ x: bx - w * 0.26, y: h + 0.95, z: bz - d * 0.22, sx: 3.4, sy: 1.9, sz: 2.8 });
+            if (h > 55) roofs.push({ x: bx, y: h + 8.5, z: bz, sx: 0.45, sy: 15, sz: 0.45 });
 
             if (Math.abs(bx) < 1300 && Math.abs(bz) < 1300 && h < 44 && rnd() < 0.72) {
               const sTex = this.tex.storefronts[Math.floor(rnd() * this.tex.storefronts.length)];
@@ -1412,6 +1463,7 @@ export class MedellinGameEngine {
     ].forEach((b) => {
       const boat = createBoat(this.tex, b.color);
       boat.group.position.set(b.x, 0.1, b.z);
+      boat.group.rotation.y = Math.PI;
       this.scene.add(boat.group);
       this.specialVehicles.push({
         id: b.id,
@@ -1631,14 +1683,19 @@ export class MedellinGameEngine {
   }
 
   private initPlayer() {
-    const car = createVehicle(this.tex, { color: 0x1e3a8a, type: 'sport', isPlayer: true, plate: 'MDE 428' });
+    const car = createVehicle(this.tex, { color: 0xfacc15, type: 'supercar', isPlayer: true, plate: 'MDE 428' });
     this.playerCar = car.group;
     this.playerBodyMat = car.bodyMat;
     this.playerFrontPivots = car.frontPivots;
     this.playerAllWheels = car.allWheels;
     this.playerBrakeLights = car.brakeLights;
     this.vehiclePlate = car.plate;
-    this.vehicleKind = 'Deportivo';
+    this.vehicleKind = VEHICLE_SPECS.supercar.label;
+    this.vehicleType = 'supercar';
+    this.carState.maxSpeed = VEHICLE_SPECS.supercar.maxSpeed;
+    this.carState.accel = VEHICLE_SPECS.supercar.accel;
+    this.carState.grip = VEHICLE_SPECS.supercar.grip;
+    this.carState.radius = VEHICLE_SPECS.supercar.radius;
 
     // NOTE: Closed-roof cars use opaque dark tinted glass — NEVER stick a driver mesh above the roof!
     // seatedPilotMesh is attached ONLY to open/glass cockpits (Boat & Helicopter) when piloting!
@@ -1679,34 +1736,37 @@ export class MedellinGameEngine {
   private createTraffic() {
     const palette: { color: number; type: VehicleType }[] = [
       { color: 0xf5b800, type: 'taxi' },
-      { color: 0xe5e7eb, type: 'suv' },
+      { color: 0x111827, type: 'suv' },
+      { color: 0xdc2626, type: 'supercar' },
       { color: 0x1e293b, type: 'sport' },
-      { color: 0xb91c1c, type: 'sport' },
       { color: 0xf5b800, type: 'taxi' },
       { color: 0xe2e8f0, type: 'bus' },
+      { color: 0x0ea5e9, type: 'supercar' },
       { color: 0x14532d, type: 'suv' },
       { color: 0x0369a1, type: 'sport' },
-      { color: 0x7c2d12, type: 'suv' },
       { color: 0xf8fafc, type: 'police' },
+      { color: 0xe5e7eb, type: 'suv' },
+      { color: 0xf97316, type: 'supercar' },
     ];
 
-    for (let i = 0; i < 38; i++) {
+    for (let i = 0; i < 40; i++) {
       const cfg = palette[i % palette.length];
       const v = createVehicle(this.tex, { color: cfg.color, type: cfg.type, isPlayer: false });
       const dir = i % 2 === 0 ? 1 : -1;
       const ns = i % 3 !== 0;
       const lane = ns ? NS_ROADS[(i * 7) % NS_ROADS.length] + dir * 4.4 : EW_ROADS[(i * 5) % EW_ROADS.length] - dir * 4.4;
       const coord = -4200 + ((i * 311) % 8400);
+      const spec = VEHICLE_SPECS[cfg.type];
       const tc: TrafficCar = {
         mesh: v.group,
         axis: ns ? 'z' : 'x',
         dir,
-        speed: cfg.type === 'bus' ? 9.5 : 12 + (i % 3) * 2.5,
+        speed: cfg.type === 'bus' ? 9.5 : cfg.type === 'supercar' ? 18 : 12 + (i % 3) * 2.5,
         x: ns ? lane : coord,
         z: ns ? coord : lane,
         lane,
         baseRot: ns ? (dir > 0 ? 0 : Math.PI) : dir > 0 ? Math.PI / 2 : -Math.PI / 2,
-        radius: cfg.type === 'bus' ? 3.4 : 2.35,
+        radius: spec.radius,
         vx: 0,
         vz: 0,
         stun: 0,
@@ -1725,6 +1785,38 @@ export class MedellinGameEngine {
       this.scene.add(v.group);
       this.trafficCars.push(tc);
     }
+
+    // Park a gleaming Mafia SUV & Lamborghini right on El Poblado avenue near spawn
+    const parkedShowcase: { x: number; z: number; angle: number; color: number; type: VehicleType; plate: string }[] = [
+      { x: 184, z: 492, angle: -Math.PI / 2, color: 0xdc2626, type: 'supercar', plate: 'LAM 001' },
+      { x: 196, z: 492, angle: -Math.PI / 2, color: 0x0f172a, type: 'suv', plate: 'MAF 777' },
+    ];
+    parkedShowcase.forEach((ps) => {
+      const pv = createVehicle(this.tex, { color: ps.color, type: ps.type, isPlayer: false, plate: ps.plate });
+      pv.group.position.set(ps.x, getGroundHeight(ps.x, ps.z), ps.z);
+      pv.group.rotation.y = ps.angle;
+      this.scene.add(pv.group);
+      this.trafficCars.push({
+        mesh: pv.group,
+        axis: 'x',
+        dir: 1,
+        speed: 0,
+        x: ps.x,
+        z: ps.z,
+        lane: ps.z,
+        baseRot: ps.angle,
+        radius: VEHICLE_SPECS[ps.type].radius,
+        vx: 0,
+        vz: 0,
+        stun: 0,
+        yawVel: 0,
+        yawOff: 0,
+        color: ps.color,
+        type: ps.type,
+        plate: ps.plate,
+        parked: true,
+      });
+    });
   }
 
   private activeRef(): { x: number; y: number; z: number; angle: number; speed: number } {
@@ -1757,10 +1849,14 @@ export class MedellinGameEngine {
     p.sign = Math.random() < 0.5 ? 1 : -1;
     p.fall = 0;
     p.flee = 0;
-    p.hp = 120;
+    p.hp = 100;
     p.hostile = false;
     p.punchCd = 0;
+    p.pauseT = 0;
+    p.turnCd = 1.5;
+    p.isMafiaTarget = false;
     p.g.rotation.set(0, 0, 0);
+    p.g.scale.set(1, 1, 1);
     p.g.visible = true;
   }
 
@@ -1772,7 +1868,7 @@ export class MedellinGameEngine {
       const p: Pedestrian = {
         g,
         limbs: g.userData.limbs as HumanLimbs,
-        sp: 1.4 + Math.random() * 1.1,
+        sp: 1.45 + Math.random() * 1.0,
         cycle: Math.random() * 6,
         fall: 0,
         flee: 0,
@@ -1783,6 +1879,9 @@ export class MedellinGameEngine {
         hp: 100,
         hostile: false,
         punchCd: 0,
+        pauseT: 0,
+        turnCd: 1.5,
+        isMafiaTarget: false,
       };
       this.peds.push(p);
       this.respawnPed(p);
@@ -1827,29 +1926,51 @@ export class MedellinGameEngine {
     if (!def) return;
     this.activeMissionDef = def;
     this.missionProgress = 0;
+    this.heistStage = 0;
     this.missionTimeLeft = def.timeLimit ?? null;
     this.policeCooldownActive = false;
+    for (let i = 0; i < this.peds.length; i++) {
+      this.peds[i].isMafiaTarget = false;
+      this.peds[i].g.scale.set(1, 1, 1);
+    }
 
     if (def.kind === 'escape') {
       this.addWanted(Math.max(0, 2 - this.wantedStars));
       this.policeCooldownActive = true;
       this.missionBeacon.visible = false;
       this.showToast('¡Pierde a la Policía!');
-    } else if (def.kind === 'fight') {
+    } else if (def.kind === 'fight' || def.kind === 'mafia_hit') {
       this.missionBeacon.visible = false;
-      // Spawn 3 hostile rivals nearby
       const ref = this.activeRef();
+      const spread = def.kind === 'mafia_hit' ? 28 : 11;
       for (let i = 0; i < 3; i++) {
         const p = this.peds[i];
         if (!p) continue;
-        p.x = ref.x + Math.cos(i * 2.1) * 11;
-        p.z = ref.z + Math.sin(i * 2.1) * 11;
-        p.hp = 80;
+        p.x = ref.x + Math.cos(i * 2.1 + 0.4) * spread;
+        p.z = ref.z + Math.sin(i * 2.1 + 0.4) * spread;
+        if (this.isInRiverWater(p.x, p.z, 3.2)) {
+          p.x = (p.x >= 0 ? 1 : -1) * (RIVER_HALF_W + 6);
+        }
+        p.hp = def.kind === 'mafia_hit' ? 110 : 85;
         p.hostile = true;
+        p.isMafiaTarget = def.kind === 'mafia_hit';
         p.fall = 0;
         p.g.rotation.set(0, 0, 0);
+        p.g.scale.set(def.kind === 'mafia_hit' ? 1.12 : 1, def.kind === 'mafia_hit' ? 1.12 : 1, def.kind === 'mafia_hit' ? 1.12 : 1);
       }
-      this.showToast('Misión: Derrota a 3 rivales');
+      this.showToast(
+        def.kind === 'mafia_hit'
+          ? 'Mafia: elimina a los 3 jefes (puntos rojos)'
+          : 'Misión: Derrota a 3 rivales'
+      );
+    } else if (def.kind === 'heist') {
+      this.missionBeacon.position.set(def.targetX, getGroundHeight(def.targetX, def.targetZ), def.targetZ);
+      this.missionBeacon.visible = true;
+      this.showToast('Misión: Asalta el Banco Central');
+    } else if (def.kind === 'steal') {
+      this.missionBeacon.position.set(def.targetX, getGroundHeight(def.targetX, def.targetZ), def.targetZ);
+      this.missionBeacon.visible = true;
+      this.showToast('Lleva el Lamborghini a Laureles');
     } else {
       const wp = def.waypoints ? def.waypoints[0] : { x: def.targetX, z: def.targetZ, y: def.targetY ?? getGroundHeight(def.targetX, def.targetZ) };
       this.missionBeacon.position.set(wp.x, wp.y, wp.z);
@@ -1863,6 +1984,11 @@ export class MedellinGameEngine {
     this.activeMissionDef = null;
     this.missionBeacon.visible = false;
     this.missionTimeLeft = null;
+    this.heistStage = 0;
+    for (let i = 0; i < this.peds.length; i++) {
+      this.peds[i].isMafiaTarget = false;
+      this.peds[i].g.scale.set(1, 1, 1);
+    }
     this.showToast('Misión cancelada');
     this.emitHud();
   }
@@ -1877,6 +2003,11 @@ export class MedellinGameEngine {
     this.activeMissionDef = null;
     this.missionBeacon.visible = false;
     this.missionTimeLeft = null;
+    this.heistStage = 0;
+    for (let i = 0; i < this.peds.length; i++) {
+      this.peds[i].isMafiaTarget = false;
+      this.peds[i].g.scale.set(1, 1, 1);
+    }
     this.emitHud();
   }
 
@@ -1903,8 +2034,35 @@ export class MedellinGameEngine {
       return;
     }
 
-    if (m.kind === 'fight') {
-      this.missionBeacon.visible = false;
+    if (m.kind === 'heist') {
+      if (this.heistStage === 0) {
+        const dist = Math.hypot(ref.x - m.targetX, ref.z - m.targetZ);
+        this.missionBeacon.position.set(m.targetX, getGroundHeight(m.targetX, m.targetZ), m.targetZ);
+        this.missionBeacon.rotation.y += dt * 1.6;
+        this.missionBeacon.visible = true;
+        if (dist < 14) {
+          this.heistStage = 1;
+          this.missionBeacon.visible = false;
+          this.addWanted(3);
+          this.policeCooldownActive = true;
+          this.audio.playPurchase();
+          this.showToast('¡Botín listo! Escapa de la policía (3★)');
+        }
+      } else if (this.wantedStars === 0) {
+        this.completeMission();
+      }
+      return;
+    }
+
+    if (m.kind === 'fight' || m.kind === 'mafia_hit') {
+      const nextTarget = this.peds.find((p) => p.isMafiaTarget && p.fall <= 0);
+      if (nextTarget && m.kind === 'mafia_hit') {
+        this.missionBeacon.position.set(nextTarget.x, getGroundHeight(nextTarget.x, nextTarget.z), nextTarget.z);
+        this.missionBeacon.rotation.y += dt * 2.2;
+        this.missionBeacon.visible = true;
+      } else {
+        this.missionBeacon.visible = false;
+      }
       if (this.missionProgress >= 3) this.completeMission();
       return;
     }
@@ -2004,15 +2162,26 @@ export class MedellinGameEngine {
         if (p.hp <= 0) {
           p.fall = 5.5;
           p.hostile = false;
-          this.cash += 15000;
+          const wasTarget = p.isMafiaTarget;
+          p.isMafiaTarget = false;
+          p.g.scale.set(1, 1, 1);
+          const cashBonus = wasTarget ? 35000 : 15000;
+          this.cash += cashBonus;
           this.addWanted(1);
-          if (this.activeMissionDef?.kind === 'fight') {
+          if (
+            this.activeMissionDef?.kind === 'fight' ||
+            (this.activeMissionDef?.kind === 'mafia_hit' && wasTarget)
+          ) {
             this.missionProgress++;
           }
-          this.showToast('¡Rival derrotado! +$15,000');
+          this.showToast(
+            wasTarget
+              ? `¡Jefe eliminado! +$${cashBonus.toLocaleString('es-CO')}`
+              : `¡Rival derrotado! +$${cashBonus.toLocaleString('es-CO')}`
+          );
         } else {
           if (!wasHostile) {
-            this.showToast('¡Enfrentamiento! Te está devolviendo los golpes');
+            this.showToast('¡Enfrentamiento! Te responde los golpes');
           }
           this.addWanted(this.wantedStars === 0 ? 1 : 0);
         }
@@ -2248,7 +2417,44 @@ export class MedellinGameEngine {
     this.audio.playDoor();
   }
 
+  private clearControls() {
+    this.controls.left = false;
+    this.controls.right = false;
+    this.controls.gas = false;
+    this.controls.brake = false;
+    this.controls.hand = false;
+    this.controls.altUp = false;
+    this.controls.altDown = false;
+    this.joy.x = 0;
+    this.joy.y = 0;
+    this.joy.active = false;
+  }
+
+  private swapPlayerCarMesh(type: VehicleType, color: number, plate: string) {
+    this.scene.remove(this.playerCar);
+    const v = createVehicle(this.tex, { color, type, isPlayer: type === 'sport' || type === 'supercar', plate });
+    this.playerCar = v.group;
+    this.playerBodyMat = v.bodyMat;
+    this.playerFrontPivots = v.frontPivots;
+    this.playerAllWheels = v.allWheels;
+    this.playerBrakeLights = v.brakeLights;
+    this.vehiclePlate = v.plate;
+    this.vehicleType = type;
+    const spec = VEHICLE_SPECS[type];
+    this.vehicleKind = spec.label;
+    this.carState.maxSpeed = spec.maxSpeed;
+    this.carState.accel = spec.accel;
+    this.carState.grip = spec.grip;
+    this.carState.radius = spec.radius;
+    this.playerCar.position.set(this.carState.x, this.carState.y, this.carState.z);
+    this.playerCar.rotation.set(0, this.carState.angle, 0);
+    this.scene.add(this.playerCar);
+  }
+
   private enterSpecial(sv: SpecialVehicle) {
+    this.clearControls();
+    sv.speed = 0;
+    sv.vy = 0;
     this.activeSpecial = sv;
     this.inVehicle = true;
     this.walkingPerson.visible = false;
@@ -2267,15 +2473,16 @@ export class MedellinGameEngine {
         ? 'Helicóptero: usa SUBIR / BAJAR'
         : sv.category === 'plane'
         ? 'Avión: acelera y pulsa SUBIR'
-        : 'Lancha en el Río Medellín'
+        : 'Lancha lista: usa GAS, FRENO y flechas'
     );
     this.emitHud();
   }
 
   private stealCar(tc: TrafficCar) {
+    const oldType = this.vehicleType;
     const oldV = createVehicle(this.tex, {
       color: this.playerBodyMat.color.getHex(),
-      type: 'sport',
+      type: oldType,
       isPlayer: false,
       plate: this.vehiclePlate,
     });
@@ -2291,14 +2498,14 @@ export class MedellinGameEngine {
       z: this.carState.z,
       lane: this.carState.x,
       baseRot: this.carState.angle,
-      radius: 2.35,
+      radius: VEHICLE_SPECS[oldType].radius,
       vx: 0,
       vz: 0,
       stun: 0,
       yawVel: 0,
       yawOff: 0,
       color: this.playerBodyMat.color.getHex(),
-      type: 'sport',
+      type: oldType,
       plate: this.vehiclePlate,
       parked: true,
     });
@@ -2316,17 +2523,14 @@ export class MedellinGameEngine {
     this.carState.exploded = false;
     this.carState.deadT = 0;
     this.carState.baseColor = null;
-    this.playerBodyMat.color.setHex(tc.color || 0x94a3b8);
-    this.vehiclePlate = tc.plate;
-    this.vehicleKind =
-      tc.type === 'taxi' ? 'Taxi' : tc.type === 'police' ? 'Policía' : tc.type === 'bus' ? 'Buseta' : tc.type === 'suv' ? 'Camioneta' : 'Deportivo';
+    this.swapPlayerCarMesh(tc.type, tc.color || 0x94a3b8, tc.plate);
 
     this.scene.remove(tc.mesh);
     const idx = this.trafficCars.indexOf(tc);
     if (idx !== -1) this.trafficCars.splice(idx, 1);
 
     const p = this.peds[Math.floor(Math.random() * this.peds.length)];
-    if (p) {
+    if (p && !p.isMafiaTarget) {
       p.x = tc.x + Math.cos(this.carState.angle) * 2.5;
       p.z = tc.z - Math.sin(this.carState.angle) * 2.5;
       p.fall = 0;
@@ -2337,15 +2541,22 @@ export class MedellinGameEngine {
     this.addWanted(tc.isPolice ? 2 : 1);
     this.enterCar();
     this.audio.playHorn();
-    this.showToast(tc.isPolice ? '¡Robaste una patrulla! +2 ★' : `¡Robaste el ${this.vehicleKind}! +1 ★`);
+    this.showToast(
+      tc.isPolice
+        ? '¡Robaste una patrulla! +2 ★'
+        : `¡Subiste al ${this.vehicleKind} (${Math.round(this.carState.maxSpeed * 3.6)} km/h)!`
+    );
   }
 
   public toggleEnterExit() {
     if (!this.started) return;
     this.audio.unlock();
     if (this.inVehicle) {
+      this.clearControls();
       if (this.activeSpecial) {
         const sv = this.activeSpecial;
+        sv.speed = 0;
+        sv.vy = 0;
         this.activeSpecial = null;
         this.inVehicle = false;
         this.seatedPilotMesh.visible = false;
@@ -2359,6 +2570,7 @@ export class MedellinGameEngine {
           this.personState.y = Math.max(0, sv.y);
         }
         this.personState.vy = 0;
+        this.personState.fallPeakY = this.personState.y;
         this.personState.angle = sv.angle;
         this.camYaw = sv.angle;
         this.walkingPerson.position.set(this.personState.x, this.personState.y, this.personState.z);
@@ -2486,18 +2698,49 @@ export class MedellinGameEngine {
     return best;
   }
 
-  private updateVerticalPhysics(stateObj: { x: number; y: number; z: number; vy: number }, dt: number) {
+  private updateVerticalPhysics(
+    stateObj: { x: number; y: number; z: number; vy: number; fallPeakY: number },
+    dt: number
+  ) {
     const gy = this.getRoofOrGroundHeight(stateObj.x, stateObj.z, stateObj.y);
     if (stateObj.y > gy + 0.15) {
+      if (stateObj.y > stateObj.fallPeakY) stateObj.fallPeakY = stateObj.y;
       stateObj.vy -= GRAVITY * dt;
       stateObj.y += stateObj.vy * dt;
-      if (stateObj.y < gy) {
+      if (stateObj.y <= gy) {
+        const dropHeight = Math.max(0, stateObj.fallPeakY - gy);
         stateObj.y = gy;
         stateObj.vy = 0;
+        stateObj.fallPeakY = gy;
+        // Realistic fall damage when jumping from tall Medellín buildings!
+        if (stateObj === this.personState && dropHeight > 5.0) {
+          if (dropHeight >= 22) {
+            this.screenShake = 0.55;
+            this.impactFlash = 1.0;
+            this.audio.playCrash(1.0);
+            this.spawnFx(stateObj.x, gy + 0.4, stateObj.z, 12, true, 0xd6d3d1);
+            this.showToast(`¡Caída mortal desde ${Math.round(dropHeight)}m!`);
+            this.damagePlayer(120);
+          } else if (dropHeight >= 11) {
+            const dmg = Math.round(28 + (dropHeight - 11) * 4.5);
+            this.screenShake = 0.35;
+            this.impactFlash = 0.85;
+            this.audio.playCrash(0.7);
+            this.spawnFx(stateObj.x, gy + 0.3, stateObj.z, 8, true, 0xd6d3d1);
+            this.showToast(`¡Caída fuerte! -${dmg} salud`);
+            this.damagePlayer(dmg);
+          } else {
+            const dmg = Math.round((dropHeight - 5) * 3.5);
+            this.screenShake = 0.18;
+            this.audio.playCrash(0.32);
+            this.damagePlayer(dmg);
+          }
+        }
       }
     } else {
       stateObj.y = gy;
       stateObj.vy = 0;
+      stateObj.fallPeakY = gy;
     }
   }
 
@@ -2507,24 +2750,41 @@ export class MedellinGameEngine {
       const isActive = this.activeSpecial === sv;
 
       if (sv.category === 'boat') {
-        sv.mesh.position.y = 0.08 + Math.sin(this.elapsed * 2.4 + i) * 0.12;
+        sv.mesh.position.y = 0.08 + Math.sin(this.elapsed * 2.2 + i) * 0.08;
         if (isActive) {
           const steer = (this.controls.left ? 1 : 0) - (this.controls.right ? 1 : 0);
-          sv.angle += steer * 1.9 * dt;
-          if (this.controls.gas) sv.speed = Math.min(28, sv.speed + 16 * dt);
-          else if (this.controls.brake) sv.speed = Math.max(-8, sv.speed - 14 * dt);
-          else sv.speed *= Math.exp(-1.8 * dt);
+          // Crisp, obedient helm steering (never turns or drives on its own!)
+          const turnRate = Math.abs(sv.speed) > 0.5 ? 2.1 : 1.25;
+          sv.angle += steer * turnRate * dt;
+          if (this.controls.gas) sv.speed = Math.min(30, sv.speed + 18 * dt);
+          else if (this.controls.brake) sv.speed = Math.max(-9, sv.speed - 16 * dt);
+          else {
+            sv.speed *= Math.exp(-3.6 * dt);
+            if (Math.abs(sv.speed) < 0.25) sv.speed = 0;
+          }
 
           sv.x += Math.sin(sv.angle) * sv.speed * dt;
           sv.z += Math.cos(sv.angle) * sv.speed * dt;
-          // Keep boat inside Río Medellín channel
-          sv.x = Math.max(-RIVER_HALF_W + 3.2, Math.min(RIVER_HALF_W - 3.2, sv.x));
+          // Keep boat inside Río Medellín channel without sliding stubbornly along walls
+          const bankLimit = RIVER_HALF_W - 3.6;
+          if (sv.x > bankLimit) {
+            sv.x = bankLimit;
+            sv.speed *= 0.65;
+          } else if (sv.x < -bankLimit) {
+            sv.x = -bankLimit;
+            sv.speed *= 0.65;
+          }
           sv.z = Math.max(-WORLD_HALF + 30, Math.min(WORLD_HALF - 30, sv.z));
           if (Math.abs(sv.speed) > 4 && Math.random() < 0.35) {
             this.spawnFx(sv.x - Math.sin(sv.angle) * 3.5, 0.25, sv.z - Math.cos(sv.angle) * 3.5, 1, true, 0xe0f2fe);
           }
           sv.mesh.position.set(sv.x, sv.mesh.position.y, sv.z);
-          sv.mesh.rotation.set(sv.speed * -0.004, sv.angle, -steer * 0.12);
+          sv.mesh.rotation.set(sv.speed * -0.0035, sv.angle, -steer * 0.1);
+        } else {
+          // Idle boat stays gently moored where left
+          sv.speed *= Math.exp(-5 * dt);
+          sv.mesh.position.set(sv.x, sv.mesh.position.y, sv.z);
+          sv.mesh.rotation.set(0, sv.angle, 0);
         }
       } else if (sv.category === 'heli') {
         const rotorSpeed = isActive ? 22 : sv.y > 1 ? 14 : 2;
@@ -2778,58 +3038,106 @@ export class MedellinGameEngine {
         p.fall -= dt;
         p.g.rotation.x += (-1.5 - p.g.rotation.x) * 0.2;
         if (p.fall <= 0) this.respawnPed(p);
-      } else if (p.hostile && !this.inVehicle) {
-        // Hostile street rival actively fights back!
-        const dx = this.personState.x - p.x;
-        const dz = this.personState.z - p.z;
+      } else if (p.hostile) {
+        // Balanced, responsive rival fight AI (never glitches on top of player or hits too intensely)
+        const targetX = this.inVehicle ? this.carState.x : this.personState.x;
+        const targetZ = this.inVehicle ? this.carState.z : this.personState.z;
+        const dx = targetX - p.x;
+        const dz = targetZ - p.z;
         const d = Math.hypot(dx, dz) || 0.01;
-        p.g.rotation.y = Math.atan2(dx, dz);
-        p.limbs.torsoGroup.rotation.x *= 0.8;
-        p.punchCd -= dt;
-        if (d > 1.85) {
-          const sp = 4.35;
-          p.x += (dx / d) * sp * dt;
-          p.z += (dz / d) * sp * dt;
-          this.keepOutOfRiver(prevX, p, 2.8);
-          p.cycle += dt * sp * 3.5;
-          const sw = Math.sin(p.cycle) * 0.72;
-          p.limbs.leftLeg.rotation.x = sw;
-          p.limbs.rightLeg.rotation.x = -sw;
-          p.limbs.leftArm.rotation.x = -sw * 0.85;
-          p.limbs.rightArm.rotation.x = sw * 0.85;
-          poseJoints(p.limbs);
-        } else if (p.punchCd <= 0) {
-          p.punchCd = 0.88;
-          p.limbs.rightArm.rotation.x = -1.85;
-          p.limbs.leftArm.rotation.x = -0.65;
-          p.limbs.torsoGroup.rotation.x = 0.25;
-          poseJoints(p.limbs);
-          this.damagePlayer(9);
-          this.audio.playPunch(true);
-          this.spawnFx(this.personState.x, this.personState.y + 1.35, this.personState.z, 5, false, 0xfca5a5);
-          this.screenShake = 0.16;
+        if (!p.isMafiaTarget && (d > 28 || this.inVehicle)) {
+          p.hostile = false;
+        } else {
+          p.g.rotation.y = Math.atan2(dx, dz);
+          p.limbs.torsoGroup.rotation.x *= 0.82;
+          p.punchCd -= dt;
+          if (d > 2.25) {
+            const sp = p.isMafiaTarget ? 3.5 : 3.15;
+            p.x += (dx / d) * sp * dt;
+            p.z += (dz / d) * sp * dt;
+            this.keepOutOfRiver(prevX, p, 2.8);
+            p.cycle += dt * sp * 3.2;
+            const sw = Math.sin(p.cycle) * 0.65;
+            p.limbs.leftLeg.rotation.x = sw;
+            p.limbs.rightLeg.rotation.x = -sw;
+            p.limbs.leftArm.rotation.x = -sw * 0.78;
+            p.limbs.rightArm.rotation.x = sw * 0.78;
+            poseJoints(p.limbs);
+          } else {
+            // Stand firmly just outside arms reach so they don't clip into player
+            if (d < 1.65) {
+              p.x -= (dx / d) * (1.65 - d) * 0.5;
+              p.z -= (dz / d) * (1.65 - d) * 0.5;
+            }
+            p.limbs.leftLeg.rotation.x *= 0.8;
+            p.limbs.rightLeg.rotation.x *= 0.8;
+            if (!this.inVehicle && p.punchCd <= 0) {
+              p.punchCd = p.isMafiaTarget ? 1.25 : 1.5;
+              p.limbs.rightArm.rotation.x = -1.75;
+              p.limbs.leftArm.rotation.x = -0.5;
+              p.limbs.torsoGroup.rotation.x = 0.2;
+              poseJoints(p.limbs);
+              this.damagePlayer(p.isMafiaTarget ? 7 : 5);
+              this.audio.playPunch(true);
+              this.spawnFx(this.personState.x, this.personState.y + 1.35, this.personState.z, 4, false, 0xfca5a5);
+              this.screenShake = 0.1;
+            } else {
+              p.limbs.rightArm.rotation.x += (-0.6 - p.limbs.rightArm.rotation.x) * 0.15;
+              p.limbs.leftArm.rotation.x += (-0.5 - p.limbs.leftArm.rotation.x) * 0.15;
+              poseJoints(p.limbs);
+            }
+          }
         }
       } else {
-        const sp = p.flee > 0 ? 6.2 : p.sp;
+        // Purposeful Medellín sidewalk AI: strolls block-to-block, pauses at corners, turns onto perpendicular streets
         p.flee -= dt;
-        if (p.axis === 'z') {
-          p.z += p.sign * sp * dt;
-          p.g.rotation.y = p.sign > 0 ? 0 : Math.PI;
+        p.turnCd -= dt;
+        if (p.pauseT > 0 && p.flee <= 0) {
+          p.pauseT -= dt;
+          p.limbs.leftLeg.rotation.x *= 0.82;
+          p.limbs.rightLeg.rotation.x *= 0.82;
+          p.limbs.leftArm.rotation.x *= 0.82;
+          p.limbs.rightArm.rotation.x *= 0.82;
+          poseJoints(p.limbs);
         } else {
-          p.x += p.sign * sp * dt;
-          if (this.keepOutOfRiver(prevX, p, 2.8)) {
-            // Turn around naturally on the sidewalk instead of walking into the river!
-            p.sign = prevX >= 0 ? 1 : -1;
+          const sp = p.flee > 0 ? 5.6 : p.sp;
+          if (p.axis === 'z') {
+            p.z += p.sign * sp * dt;
+            p.g.rotation.y = p.sign > 0 ? 0 : Math.PI;
+          } else {
+            p.x += p.sign * sp * dt;
+            if (this.keepOutOfRiver(prevX, p, 2.8)) {
+              p.sign = prevX >= 0 ? 1 : -1;
+            }
+            p.g.rotation.y = p.sign > 0 ? Math.PI / 2 : -Math.PI / 2;
           }
-          p.g.rotation.y = p.sign > 0 ? Math.PI / 2 : -Math.PI / 2;
+
+          // Natural corner decision when reaching an intersection sidewalk
+          if (p.turnCd <= 0 && p.flee <= 0) {
+            const nearNS = nearestIn(NS_ROADS, p.x);
+            const nearEW = nearestIn(EW_ROADS, p.z);
+            if (Math.abs(p.x - nearNS) < 13 && Math.abs(p.z - nearEW) < 13) {
+              p.turnCd = 7 + Math.random() * 5;
+              if (Math.random() < 0.35) {
+                p.pauseT = 1.2 + Math.random() * 2.2;
+              }
+              if (Math.random() < 0.6) {
+                p.axis = p.axis === 'z' ? 'x' : 'z';
+                p.sign = Math.random() < 0.5 ? 1 : -1;
+              } else if (Math.random() < 0.25) {
+                p.sign *= -1;
+              }
+            }
+          }
+
+          p.cycle += dt * sp * 3.2;
+          const sw = Math.sin(p.cycle) * Math.min(0.68, sp * 0.28);
+          p.limbs.leftLeg.rotation.x = sw;
+          p.limbs.rightLeg.rotation.x = -sw;
+          p.limbs.leftArm.rotation.x = -sw * 0.78;
+          p.limbs.rightArm.rotation.x = sw * 0.78;
+          poseJoints(p.limbs);
         }
-        p.cycle += dt * sp * 3.4;
-        const sw = Math.sin(p.cycle) * Math.min(0.72, sp * 0.3);
-        p.limbs.leftLeg.rotation.x = sw;
-        p.limbs.rightLeg.rotation.x = -sw;
-        p.limbs.leftArm.rotation.x = -sw * 0.8;
-        p.limbs.rightArm.rotation.x = sw * 0.8;
-        poseJoints(p.limbs);
 
         if (
           this.started &&
@@ -3156,18 +3464,18 @@ export class MedellinGameEngine {
 
       let ax = 0;
       if (this.controls.gas && !c.dead) {
-        ax = fwd >= -0.5 ? 11.2 * Math.max(0, 1 - fwd / (c.maxSpeed * (1 - 0.45 * c.damage))) : 15;
+        ax = fwd >= -0.5 ? c.accel * Math.max(0, 1 - fwd / (c.maxSpeed * (1 - 0.45 * c.damage))) : c.accel * 1.1;
       } else if (this.controls.brake) {
-        ax = fwd > 0.5 ? -14 : fwd > -9.5 ? -5.8 : 0;
+        ax = fwd > 0.5 ? -16 : fwd > -10 ? -6.2 : 0;
       }
-      if (this.controls.hand) ax -= Math.sign(fwd) * 4.2;
-      ax -= Math.sign(fwd) * (0.3 + 0.0011 * fwd * fwd);
+      if (this.controls.hand) ax -= Math.sign(fwd) * 4.5;
+      ax -= Math.sign(fwd) * (0.28 + 0.00075 * fwd * fwd);
 
       const f0 = fwd;
       fwd += ax * dt;
       if (!this.controls.gas && !this.controls.brake && Math.sign(f0) !== Math.sign(fwd)) fwd = 0;
 
-      let grip = Math.max(3, 9.2 - Math.abs(steerInput) * av * 0.12);
+      let grip = Math.max(3, c.grip - Math.abs(steerInput) * av * 0.1);
       if (this.controls.hand) grip = 1.35;
       lat *= Math.exp(-grip * dt);
 
@@ -3463,10 +3771,10 @@ export class MedellinGameEngine {
       activeMission = {
         id: m.id,
         title: m.title,
-        objective: m.description,
+        objective: m.kind === 'heist' && this.heistStage === 1 ? 'Escapa de la policía (3★)' : m.description,
         reward: m.reward,
         progress: this.missionProgress,
-        total: m.waypoints ? m.waypoints.length : m.kind === 'fight' ? 3 : 1,
+        total: m.waypoints ? m.waypoints.length : m.kind === 'fight' || m.kind === 'mafia_hit' ? 3 : 1,
         timeLeft: this.missionTimeLeft !== null ? Math.ceil(this.missionTimeLeft) : null,
         distanceM: Math.round(Math.hypot(a.x - target.x, a.z - target.z)),
       };
@@ -3600,8 +3908,33 @@ export class MedellinGameEngine {
         }
       }
 
+      // Mafia targets on radar (bright crimson diamonds)
+      for (let i = 0; i < this.peds.length; i++) {
+        const ped = this.peds[i];
+        if (!ped.isMafiaTarget || ped.fall > 0) continue;
+        const px = Math.max(5, Math.min(w - 5, tx(ped.x)));
+        const py = Math.max(5, Math.min(h - 5, ty(ped.z)));
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(px, py - 5);
+        ctx.lineTo(px + 5, py);
+        ctx.lineTo(px, py + 5);
+        ctx.lineTo(px - 5, py);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
       // Active Mission Waypoint (bright yellow GPS line + circle)
-      if (this.activeMissionDef && this.activeMissionDef.kind !== 'escape' && this.activeMissionDef.kind !== 'fight') {
+      if (
+        this.activeMissionDef &&
+        this.activeMissionDef.kind !== 'escape' &&
+        this.activeMissionDef.kind !== 'fight' &&
+        this.activeMissionDef.kind !== 'mafia_hit' &&
+        !(this.activeMissionDef.kind === 'heist' && this.heistStage === 1)
+      ) {
         const m = this.activeMissionDef;
         const wp = m.waypoints ? m.waypoints[this.missionProgress] ?? m.waypoints[0] : { x: m.targetX, z: m.targetZ };
         const mx = Math.max(5, Math.min(w - 5, tx(wp.x)));
