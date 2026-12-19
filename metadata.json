@@ -1,0 +1,6 @@
+{
+  "name": "Medellín Libre 3D",
+  "description": "Juego de mundo abierto 3D ambientado en Medellín y el Valle de Aburrá con calles realistas, personajes texturizados, vehículos colombianos, metro elevado y controles estilo GTA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
