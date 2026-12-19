@@ -1,0 +1,10 @@
+{
+  "name": "Medellín Libre 3D",
+  "short_name": "Medellín 3D",
+  "description": "Juego de mundo abierto 3D estilo GTA colombiano en Medellín y el Valle de Aburrá.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14"
+}

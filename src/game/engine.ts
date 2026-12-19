@@ -1165,10 +1165,10 @@ export class MedellinGameEngine {
 
     // Landmarks
     buildColtejer(this.scene, 255, -110);
-    this.addBoxCollider(255, -110, 34, 26, 'coltejer');
+    this.addBoxCollider(255, -110, 34, 26, 'coltejer', 87);
 
     buildAtanasioStadium(this.scene, -255, -110);
-    this.addBoxCollider(-255, -110, 96, 72, 'stadium');
+    this.addBoxCollider(-255, -110, 96, 72, 'stadium', 20);
     this.doors.push({ x: -255, z: -110 + 39, type: 4 });
     const gate = new THREE.Mesh(
       new THREE.BoxGeometry(9.5, 6.2, 1.0),
@@ -1212,7 +1212,7 @@ export class MedellinGameEngine {
               sz: d,
               c: col,
             });
-            this.addBoxCollider(bx, bz, w, d, 'building');
+            this.addBoxCollider(bx, bz, w, d, 'building', h);
             roofs.push({ x: bx + (rnd() - 0.5) * w * 0.25, y: h + 1.2, z: bz, sx: w * 0.34, sy: 2.4, sz: d * 0.34 });
             if (h > 55) roofs.push({ x: bx, y: h + 8.5, z: bz, sx: 0.4, sy: 15, sz: 0.4 });
 
@@ -1377,7 +1377,7 @@ export class MedellinGameEngine {
     );
     tower.position.set(-148, 13, 680);
     this.scene.add(tower);
-    this.addBoxCollider(-148, 680, 10, 10, 'building');
+    this.addBoxCollider(-148, 680, 10, 10, 'building', 22);
     const towerCab = new THREE.Mesh(
       new THREE.BoxGeometry(13, 4.5, 13),
       new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x38bdf8, emissiveIntensity: 0.35 })
@@ -1740,17 +1740,24 @@ export class MedellinGameEngine {
     let z = c.z + Math.sin(a) * r;
     p.axis = Math.random() < 0.5 ? 'z' : 'x';
     const s = Math.random() < 0.5 ? -11.6 : 11.6;
-    if (p.axis === 'z') x = nearestIn(NS_ROADS, x) + s;
-    else {
+    if (p.axis === 'z') {
+      x = nearestIn(NS_ROADS, x) + s;
+    } else {
       z = nearestIn(EW_ROADS, z) + s;
-      if (Math.abs(x) < 125) x = 125 + Math.random() * 35;
+      // Keep sidewalk pedestrians away from river/bridge edges (sidewalk ±11.6 is outside bridge width ±10.5)
+      if (Math.abs(x) < RIVER_HALF_W + 14) {
+        x = (x >= 0 ? 1 : -1) * (RIVER_HALF_W + 16 + Math.random() * 40);
+      }
+    }
+    if (this.isInRiverWater(x, z, 3.2)) {
+      x = (x >= 0 ? 1 : -1) * (RIVER_HALF_W + 5.5);
     }
     p.x = x;
     p.z = z;
     p.sign = Math.random() < 0.5 ? 1 : -1;
     p.fall = 0;
     p.flee = 0;
-    p.hp = 100;
+    p.hp = 120;
     p.hostile = false;
     p.punchCd = 0;
     p.g.rotation.set(0, 0, 0);
@@ -1955,11 +1962,13 @@ export class MedellinGameEngine {
       const dx = po.x - px;
       const dz = po.z - pz;
       const d = Math.hypot(dx, dz);
-      if (d < 3.1 && (dx * fx + dz * fz) / (d || 1) > 0.2) {
-        po.hp -= 45;
+      if (d < 3.4 && (dx * fx + dz * fz) / (d || 1) > -0.1) {
+        const poPrevX = po.x;
+        po.hp -= 38;
         po.x += (dx / (d || 1)) * 1.1;
         po.z += (dz / (d || 1)) * 1.1;
-        this.arrestProgress = Math.max(0, this.arrestProgress - 35);
+        this.keepOutOfRiver(poPrevX, po, 2.6);
+        this.arrestProgress = 0;
         this.audio.playPunch(true);
         this.screenShake = 0.2;
         this.spawnFx(po.x, this.personState.y + 1.35, po.z, 7, false, 0xfef08a);
@@ -1978,13 +1987,19 @@ export class MedellinGameEngine {
       const dx = p.x - px;
       const dz = p.z - pz;
       const d = Math.hypot(dx, dz);
-      if (d < 2.9 && (dx * fx + dz * fz) / (d || 1) > 0.25) {
-        p.hp -= 38;
-        p.x += (dx / (d || 1)) * 0.9;
-        p.z += (dz / (d || 1)) * 0.9;
+      if (d < 3.5 && (dx * fx + dz * fz) / (d || 1) > -0.1) {
+        const wasHostile = p.hostile;
+        const pPrevX = p.x;
+        p.hp -= 26;
+        p.x += (dx / (d || 1)) * 0.85;
+        p.z += (dz / (d || 1)) * 0.85;
+        this.keepOutOfRiver(pPrevX, p, 2.8);
+        p.hostile = true;
+        p.punchCd = Math.max(p.punchCd, 0.35);
+        p.limbs.torsoGroup.rotation.x = -0.35;
         this.audio.playPunch(true);
         this.screenShake = 0.16;
-        this.spawnFx(p.x, this.personState.y + 1.35, p.z, 6, false, 0xfef08a);
+        this.spawnFx(p.x, this.personState.y + 1.35, p.z, 8, false, 0xfef08a);
 
         if (p.hp <= 0) {
           p.fall = 5.5;
@@ -1996,8 +2011,9 @@ export class MedellinGameEngine {
           }
           this.showToast('¡Rival derrotado! +$15,000');
         } else {
-          // Turn pedestrian hostile so they fight back!
-          p.hostile = true;
+          if (!wasHostile) {
+            this.showToast('¡Enfrentamiento! Te está devolviendo los golpes');
+          }
           this.addWanted(this.wantedStars === 0 ? 1 : 0);
         }
         return;
@@ -2338,8 +2354,8 @@ export class MedellinGameEngine {
           this.personState.z = sv.z;
           this.personState.y = 0.2;
         } else {
-          this.personState.x = sv.x + Math.cos(sv.angle) * 3.8;
-          this.personState.z = sv.z - Math.sin(sv.angle) * 3.8;
+          this.personState.x = sv.x + Math.cos(sv.angle) * 2.6;
+          this.personState.z = sv.z - Math.sin(sv.angle) * 2.6;
           this.personState.y = Math.max(0, sv.y);
         }
         this.personState.vy = 0;
@@ -2450,8 +2466,28 @@ export class MedellinGameEngine {
     }
   }
 
+  private getRoofOrGroundHeight(x: number, z: number, curY: number): number {
+    let best = getGroundHeight(x, z);
+    const gx = Math.floor(x / GRID);
+    const gz = Math.floor(z / GRID);
+    const list = this.colGrid.get(gkey(gx, gz));
+    if (list) {
+      for (let i = 0; i < list.length; i++) {
+        const box = list[i];
+        if (box.maxHeight >= 900 || box.kind === 'river_wall') continue;
+        if (x >= box.minX - 0.8 && x <= box.maxX + 0.8 && z >= box.minZ - 0.8 && z <= box.maxZ + 0.8) {
+          // Only treat roof as solid landing deck if coming from above or already resting on it
+          if (curY >= box.maxHeight - 2.6 && box.maxHeight > best) {
+            best = box.maxHeight;
+          }
+        }
+      }
+    }
+    return best;
+  }
+
   private updateVerticalPhysics(stateObj: { x: number; y: number; z: number; vy: number }, dt: number) {
-    const gy = getGroundHeight(stateObj.x, stateObj.z);
+    const gy = this.getRoofOrGroundHeight(stateObj.x, stateObj.z, stateObj.y);
     if (stateObj.y > gy + 0.15) {
       stateObj.vy -= GRAVITY * dt;
       stateObj.y += stateObj.vy * dt;
@@ -2507,7 +2543,14 @@ export class MedellinGameEngine {
 
           sv.x += Math.sin(sv.angle) * sv.speed * dt;
           sv.z += Math.cos(sv.angle) * sv.speed * dt;
-          sv.y = Math.max(getGroundHeight(sv.x, sv.z) + 0.35, Math.min(260, sv.y + sv.vy * dt));
+          // Prevent clipping sideways into building walls (allows landing solidly on rooftops!)
+          this.resolveStaticCollisions(sv, 2.6, false);
+          const supportY = this.getRoofOrGroundHeight(sv.x, sv.z, sv.y) + 0.35;
+          sv.y = Math.min(260, sv.y + sv.vy * dt);
+          if (sv.y <= supportY) {
+            sv.y = supportY;
+            sv.vy = Math.max(0, sv.vy);
+          }
           sv.pitch = THREE.MathUtils.damp(sv.pitch, sv.speed * 0.0055, 5, dt);
           sv.roll = THREE.MathUtils.damp(sv.roll, steer * 0.24, 5, dt);
           sv.mesh.position.set(sv.x, sv.y, sv.z);
@@ -2522,17 +2565,26 @@ export class MedellinGameEngine {
           else if (this.controls.brake) sv.speed = Math.max(0, sv.speed - 24 * dt);
           else sv.speed *= Math.exp(-0.5 * dt);
 
+          const supportY = this.getRoofOrGroundHeight(sv.x, sv.z, sv.y) + 0.1;
+          const airborne = sv.y > supportY + 0.5;
           const canLift = sv.speed > 18;
           if (this.controls.altUp && canLift) sv.vy = Math.min(20, sv.vy + 22 * dt);
           else if (this.controls.altDown) sv.vy = Math.max(-18, sv.vy - 20 * dt);
-          else if (sv.y > 0.5 && sv.speed < 16) sv.vy = Math.max(-12, sv.vy - 10 * dt);
+          else if (airborne && sv.speed < 16) sv.vy = Math.max(-12, sv.vy - 10 * dt);
           else sv.vy *= Math.exp(-3 * dt);
 
           sv.x += Math.sin(sv.angle) * sv.speed * dt;
           sv.z += Math.cos(sv.angle) * sv.speed * dt;
-          sv.y = Math.max(getGroundHeight(sv.x, sv.z) + 0.1, Math.min(320, sv.y + sv.vy * dt));
+          // Solid building sides + solid building rooftops for landing airplanes on skyscrapers!
+          this.resolveStaticCollisions(sv, 3.2, true);
+          const newSupportY = this.getRoofOrGroundHeight(sv.x, sv.z, sv.y) + 0.1;
+          sv.y = Math.min(320, sv.y + sv.vy * dt);
+          if (sv.y <= newSupportY) {
+            sv.y = newSupportY;
+            sv.vy = Math.max(0, sv.vy);
+          }
           sv.pitch = THREE.MathUtils.damp(sv.pitch, -sv.vy * 0.02, 5, dt);
-          sv.roll = THREE.MathUtils.damp(sv.roll, steer * (sv.y > 2 ? 0.36 : 0.04), 5, dt);
+          sv.roll = THREE.MathUtils.damp(sv.roll, steer * (airborne ? 0.36 : 0.04), 5, dt);
           sv.mesh.position.set(sv.x, sv.y, sv.z);
           sv.mesh.rotation.set(sv.pitch, sv.angle, sv.roll, 'YXZ');
         }
@@ -2552,6 +2604,7 @@ export class MedellinGameEngine {
           tc.yawOff += tc.yawVel * dt;
           tc.yawVel *= 0.96;
         } else if (tc.isPolice && this.wantedStars > 0 && !this.curInterior) {
+          const prevCarX = tc.x;
           const dx = ref.x - tc.x;
           const dz = ref.z - tc.z;
           const dist = Math.hypot(dx, dz) || 1;
@@ -2562,6 +2615,7 @@ export class MedellinGameEngine {
             const chaseSpeed = 16 + this.wantedStars * 2.0;
             tc.x += (dx / dist) * chaseSpeed * dt;
             tc.z += (dz / dist) * chaseSpeed * dt;
+            this.keepOutOfRiver(prevCarX, tc, 3.2);
           } else if (this.policeOfficers.length < Math.min(5, this.wantedStars + 1) && this.policeSpawnCd <= 0) {
             const perpX = -dz / dist;
             const perpZ = dx / dist;
@@ -2584,8 +2638,10 @@ export class MedellinGameEngine {
         if (tc.x > WORLD_HALF - 20) tc.x = -WORLD_HALF + 20;
         if (tc.x < -WORLD_HALF + 20) tc.x = WORLD_HALF - 20;
 
+        const prevPushX = tc.x;
         tc.x += tc.vx * dt;
         tc.z += tc.vz * dt;
+        this.keepOutOfRiver(prevPushX, tc, 3.2);
         tc.vx *= 0.9;
         tc.vz *= 0.9;
 
@@ -2654,6 +2710,56 @@ export class MedellinGameEngine {
       tc.mesh.rotation.y = tc.baseRot + tc.yawOff;
       tc.mesh.visible = Math.hypot(tc.x - ref.x, tc.z - ref.z) < 460;
     }
+
+    // Car-to-car NPC collisions so traffic cars NEVER ghost through each other!
+    for (let i = 0; i < this.trafficCars.length; i++) {
+      const a = this.trafficCars[i];
+      if (!a.mesh.visible) continue;
+      for (let j = i + 1; j < this.trafficCars.length; j++) {
+        const b = this.trafficCars[j];
+        if (!b.mesh.visible) continue;
+        const dx = a.x - b.x;
+        const dz = a.z - b.z;
+        const minDist = a.radius + b.radius + 0.15;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < minDist * minDist) {
+          const dist = Math.sqrt(distSq) || 0.001;
+          const overlap = minDist - dist;
+          const nx = dx / dist;
+          const nz = dz / dist;
+          // Push both cars apart physically
+          a.x += nx * overlap * 0.5;
+          a.z += nz * overlap * 0.5;
+          b.x -= nx * overlap * 0.5;
+          b.z -= nz * overlap * 0.5;
+          // Bounce & brief stun so they visibly react to crashing into each other
+          a.vx += nx * 3.5;
+          a.vz += nz * 3.5;
+          b.vx -= nx * 3.5;
+          b.vz -= nz * 3.5;
+          if (a.stun <= 0.1 && b.stun <= 0.1) {
+            a.stun = 0.7;
+            b.stun = 0.7;
+            a.yawVel += (Math.random() - 0.5) * 0.8;
+            b.yawVel += (Math.random() - 0.5) * 0.8;
+          }
+          a.mesh.position.set(a.x, getGroundHeight(a.x, a.z), a.z);
+          b.mesh.position.set(b.x, getGroundHeight(b.x, b.z), b.z);
+        }
+      }
+    }
+  }
+
+  private isInRiverWater(x: number, z: number, margin = 0): boolean {
+    if (this.curInterior) return false;
+    return Math.abs(x) < RIVER_HALF_W + margin && !isOnBridgeDeckOrRamp(x, z);
+  }
+
+  private keepOutOfRiver(prevX: number, entity: { x: number; z: number }, margin = 2.6): boolean {
+    if (!this.isInRiverWater(entity.x, entity.z, margin)) return false;
+    const bank = (prevX === 0 ? entity.x : prevX) >= 0 ? 1 : -1;
+    entity.x = bank * (RIVER_HALF_W + margin);
+    return true;
   }
 
   private updatePeds(dt: number) {
@@ -2667,34 +2773,41 @@ export class MedellinGameEngine {
         this.respawnPed(p);
         continue;
       }
+      const prevX = p.x;
       if (p.fall > 0) {
         p.fall -= dt;
         p.g.rotation.x += (-1.5 - p.g.rotation.x) * 0.2;
         if (p.fall <= 0) this.respawnPed(p);
       } else if (p.hostile && !this.inVehicle) {
-        // Hostile street rival chases and punches player!
+        // Hostile street rival actively fights back!
         const dx = this.personState.x - p.x;
         const dz = this.personState.z - p.z;
         const d = Math.hypot(dx, dz) || 0.01;
         p.g.rotation.y = Math.atan2(dx, dz);
+        p.limbs.torsoGroup.rotation.x *= 0.8;
         p.punchCd -= dt;
-        if (d > 1.7) {
-          const sp = 3.8;
+        if (d > 1.85) {
+          const sp = 4.35;
           p.x += (dx / d) * sp * dt;
           p.z += (dz / d) * sp * dt;
-          p.cycle += dt * sp * 3.4;
-          const sw = Math.sin(p.cycle) * 0.65;
+          this.keepOutOfRiver(prevX, p, 2.8);
+          p.cycle += dt * sp * 3.5;
+          const sw = Math.sin(p.cycle) * 0.72;
           p.limbs.leftLeg.rotation.x = sw;
           p.limbs.rightLeg.rotation.x = -sw;
-          p.limbs.leftArm.rotation.x = -sw * 0.8;
-          p.limbs.rightArm.rotation.x = sw * 0.8;
+          p.limbs.leftArm.rotation.x = -sw * 0.85;
+          p.limbs.rightArm.rotation.x = sw * 0.85;
           poseJoints(p.limbs);
         } else if (p.punchCd <= 0) {
-          p.punchCd = 1.1;
-          p.limbs.rightArm.rotation.x = -1.6;
-          this.damagePlayer(8);
+          p.punchCd = 0.88;
+          p.limbs.rightArm.rotation.x = -1.85;
+          p.limbs.leftArm.rotation.x = -0.65;
+          p.limbs.torsoGroup.rotation.x = 0.25;
+          poseJoints(p.limbs);
+          this.damagePlayer(9);
           this.audio.playPunch(true);
-          this.screenShake = 0.14;
+          this.spawnFx(this.personState.x, this.personState.y + 1.35, this.personState.z, 5, false, 0xfca5a5);
+          this.screenShake = 0.16;
         }
       } else {
         const sp = p.flee > 0 ? 6.2 : p.sp;
@@ -2704,6 +2817,10 @@ export class MedellinGameEngine {
           p.g.rotation.y = p.sign > 0 ? 0 : Math.PI;
         } else {
           p.x += p.sign * sp * dt;
+          if (this.keepOutOfRiver(prevX, p, 2.8)) {
+            // Turn around naturally on the sidewalk instead of walking into the river!
+            p.sign = prevX >= 0 ? 1 : -1;
+          }
           p.g.rotation.y = p.sign > 0 ? Math.PI / 2 : -Math.PI / 2;
         }
         p.cycle += dt * sp * 3.4;
@@ -2729,6 +2846,10 @@ export class MedellinGameEngine {
           this.spawnFx(p.x, 1, p.z, 6, false);
           this.addWanted(1);
         }
+      }
+      // Final safety clamp so no pedestrian ever stands inside river water
+      if (this.keepOutOfRiver(prevX, p, 2.8)) {
+        p.sign = prevX >= 0 ? 1 : -1;
       }
       p.g.position.set(p.x, getGroundHeight(p.x, p.z) + 0.24, p.z);
     }
@@ -2756,14 +2877,18 @@ export class MedellinGameEngine {
 
   // --- ON-FOOT POLICÍA NACIONAL & ARREST SYSTEM ---
   private spawnPoliceOfficer(x: number, z: number) {
+    let sx = x;
+    if (this.isInRiverWater(sx, z, 2.8)) {
+      sx = (sx >= 0 ? 1 : -1) * (RIVER_HALF_W + 3.2);
+    }
     const g = createPoliceOfficer(this.tex.radialShadow);
     g.rotation.order = 'YXZ';
-    g.position.set(x, getGroundHeight(x, z), z);
+    g.position.set(sx, getGroundHeight(sx, z), z);
     this.scene.add(g);
     this.policeOfficers.push({
       g,
       limbs: g.userData.limbs as HumanLimbs,
-      x,
+      x: sx,
       z,
       angle: 0,
       cycle: Math.random() * 6,
@@ -2807,7 +2932,7 @@ export class MedellinGameEngine {
       if (this.policeOfficers.length > 0 && this.wantedStars <= 0) {
         this.clearPoliceOfficers();
       }
-      this.arrestProgress = Math.max(0, this.arrestProgress - dt * 50);
+      this.arrestProgress = 0;
       return;
     }
 
@@ -2827,7 +2952,6 @@ export class MedellinGameEngine {
       this.policeSpawnCd = 3.2;
     }
 
-    let capturing = 0;
     const playerSpeed = Math.abs(ref.speed);
 
     for (let i = this.policeOfficers.length - 1; i >= 0; i--) {
@@ -2858,9 +2982,11 @@ export class MedellinGameEngine {
 
       const reachDist = this.inVehicle ? 4.8 : 2.9;
       if (dist > reachDist) {
+        const prevPoX = po.x;
         const sp = 5.4 + this.wantedStars * 0.45;
         po.x += (dx / dist) * sp * dt;
         po.z += (dz / dist) * sp * dt;
+        this.keepOutOfRiver(prevPoX, po, 2.6);
         po.cycle += dt * sp * 3.1;
         const sw = Math.sin(po.cycle) * 0.72;
         po.limbs.leftLeg.rotation.x = sw;
@@ -2869,34 +2995,23 @@ export class MedellinGameEngine {
         po.limbs.rightArm.rotation.x = sw * 0.85;
         poseJoints(po.limbs);
       } else {
-        // Officer has caught up: hold baton out & arrest (or tap player slightly if on foot)
+        // Officer has caught up: hold baton out & arrest immediately!
         po.limbs.leftLeg.rotation.x = 0;
         po.limbs.rightLeg.rotation.x = 0;
         po.limbs.rightArm.rotation.x = -1.35;
         po.limbs.leftArm.rotation.x = -0.5;
         poseJoints(po.limbs);
 
-        if (!this.inVehicle || playerSpeed < 4.5) {
-          capturing++;
-          if (!this.inVehicle && po.hitCd <= 0) {
-            po.hitCd = 1.4;
-            this.damagePlayer(4);
-            this.audio.playPunch(true);
-          }
+        if (!this.inVehicle || playerSpeed < 2.2) {
+          this.arrestPlayer();
+          return;
         }
       }
 
       po.g.position.set(po.x, getGroundHeight(po.x, po.z) + 0.08, po.z);
     }
 
-    if (capturing > 0) {
-      this.arrestProgress = Math.min(100, this.arrestProgress + dt * (28 + capturing * 14));
-      if (this.arrestProgress >= 100) {
-        this.arrestPlayer();
-      }
-    } else {
-      this.arrestProgress = Math.max(0, this.arrestProgress - dt * 36);
-    }
+    this.arrestProgress = 0;
   }
 
   private updateSoccerBall(dt: number) {
@@ -3135,7 +3250,7 @@ export class MedellinGameEngine {
         }
       }
 
-      const onG = p.y <= getGroundHeight(p.x, p.z) + 0.16;
+      const onG = p.y <= this.getRoofOrGroundHeight(p.x, p.z, p.y) + 0.16;
       if (this.controls.jump && onG) {
         p.vy = 7.2;
         p.y += 0.2;

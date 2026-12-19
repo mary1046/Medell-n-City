@@ -14,11 +14,13 @@ import {
   Footprints,
   Hand,
   Map as MapIcon,
+  Maximize2,
+  Minimize2,
   Moon,
   Plane,
   Radio,
   RotateCcw,
-  ShieldAlert,
+  Smartphone,
   Star,
   Sun,
   Sunset,
@@ -82,10 +84,50 @@ export const GtaHud: React.FC<GtaHudProps> = ({
 }) => {
   const [mapOpen, setMapOpen] = useState(false);
   const [missionsOpen, setMissionsOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [rotateDismissed, setRotateDismissed] = useState(false);
   const [pressedMap, setPressedMap] = useState<Record<string, boolean>>({});
   const joyBaseRef = useRef<HTMLDivElement | null>(null);
   const joyKnobRef = useRef<HTMLDivElement | null>(null);
   const joyIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+
+  const enterLandscapeFullscreen = () => {
+    try {
+      const el = document.documentElement;
+      const req = el.requestFullscreen?.();
+      const lock = () => {
+        const ori = screen.orientation as ScreenOrientation & {
+          lock?: (mode: string) => Promise<void>;
+        };
+        ori?.lock?.('landscape').catch(() => {});
+      };
+      if (req && typeof req.then === 'function') {
+        req.then(lock).catch(lock);
+      } else {
+        lock();
+      }
+    } catch {
+      // Ignore on browsers that disallow orientation lock
+    }
+  };
+
+  const toggleFullscreen = () => {
+    try {
+      if (!document.fullscreenElement) {
+        enterLandscapeFullscreen();
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    } catch {
+      // Ignore if unsupported
+    }
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -217,17 +259,48 @@ export const GtaHud: React.FC<GtaHudProps> = ({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden select-none">
-      {/* Subtle Impact / Arrest Vignette */}
+      {/* Subtle Impact Vignette */}
       <div
         className="pointer-events-none fixed inset-0 transition-opacity duration-100"
         style={{
-          opacity: Math.max(hud.impactFlash * 0.75, hud.arrestProgress > 10 ? (hud.arrestProgress / 100) * 0.5 : 0),
-          background:
-            hud.arrestProgress > 10 && hud.impactFlash < 0.25
-              ? 'radial-gradient(circle, transparent 46%, rgba(37,99,235,0.58) 78%, rgba(220,38,38,0.68) 100%)'
-              : 'radial-gradient(circle, transparent 48%, rgba(220,38,38,0.68) 100%)',
+          opacity: hud.impactFlash * 0.78,
+          background: 'radial-gradient(circle, transparent 48%, rgba(220,38,38,0.72) 100%)',
         }}
       />
+
+      {/* Landscape Rotate Prompt (only on narrow portrait mobile phones) */}
+      {!rotateDismissed && (
+        <div className="portrait-rotate-gate pointer-events-auto fixed inset-0 z-50 flex-col items-center justify-center gap-4 bg-[#0b0e14]/96 px-6 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-amber-400/70 bg-amber-500/10 text-amber-300">
+            <Smartphone className="h-9 w-9 rotate-90" />
+          </div>
+          <div className="flex flex-col gap-1">
+            <h2 className="font-gta-display italic font-extrabold text-2xl tracking-wider text-white uppercase">
+              Gira tu celular en horizontal
+            </h2>
+            <p className="font-gta-hud text-xs text-white/75 max-w-[260px]">
+              Este juego es horizontal. Voltea tu celular para jugar.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 w-full max-w-[240px]">
+            <button
+              onClick={() => {
+                enterLandscapeFullscreen();
+                setRotateDismissed(true);
+              }}
+              className="gta-btn gta-btn-amber gta-clip-slant py-2.5 px-4 font-gta-display italic font-extrabold text-lg tracking-wider uppercase"
+            >
+              Activar horizontal
+            </button>
+            <button
+              onClick={() => setRotateDismissed(true)}
+              className="font-gta-hud text-[11px] font-semibold tracking-wider text-white/60 uppercase py-1"
+            >
+              Continuar así
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Cinematic Colombian GTA Start Overlay */}
       {!hud.started && (
@@ -250,7 +323,10 @@ export const GtaHud: React.FC<GtaHudProps> = ({
 
           <div className="flex flex-col items-center gap-3 mb-2">
             <button
-              onClick={onStart}
+              onClick={() => {
+                enterLandscapeFullscreen();
+                onStart();
+              }}
               className="gta-btn gta-btn-amber gta-clip-slant px-12 py-3 font-gta-display italic font-extrabold text-2xl sm:text-3xl tracking-[0.14em] uppercase"
             >
               JUGAR
@@ -274,7 +350,7 @@ export const GtaHud: React.FC<GtaHudProps> = ({
       {hud.started && (
         <>
           {/* TOP-LEFT: Compact Radar + Flush Bars + Unboxed Sector Label */}
-          <div className="fixed top-2 left-2.5 sm:top-3 sm:left-3 flex flex-col shrink-0 z-20">
+          <div className="hud-safe-tl fixed flex flex-col shrink-0 z-20">
             <button
               onClick={() => {
                 setMissionsOpen(false);
@@ -337,7 +413,7 @@ export const GtaHud: React.FC<GtaHudProps> = ({
           </div>
 
           {/* TOP-RIGHT: Cash, Wanted Stars & Clean Single Utility Row */}
-          <div className="fixed top-2 right-2.5 sm:top-3 sm:right-3 flex flex-col items-end gap-1 z-20">
+          <div className="hud-safe-tr fixed flex flex-col items-end gap-1 z-20">
             <div className="hud-top-stats">
               <div className="hud-cash-text font-gta-display italic font-extrabold tracking-wide text-[#4ade80] gta-text-shadow leading-none">
                 ${hud.cash.toLocaleString('es-CO')}
@@ -426,6 +502,17 @@ export const GtaHud: React.FC<GtaHudProps> = ({
               >
                 <MapIcon className="h-3.5 w-3.5" />
               </button>
+              <button
+                onClick={toggleFullscreen}
+                title="Pantalla completa"
+                className="hud-util-btn gta-btn flex items-center justify-center rounded-sm text-emerald-300"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )}
+              </button>
             </div>
           </div>
 
@@ -469,25 +556,9 @@ export const GtaHud: React.FC<GtaHudProps> = ({
             </div>
           )}
 
-          {/* LIVE ARREST PROGRESS BAR (When on-foot Policía Nacional catches up!) */}
-          {hud.arrestProgress > 0 && (
-            <div className="pointer-events-none fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1 bg-[#090d16]/94 border-2 border-red-500 px-4 py-1.5 shadow-2xl min-w-[200px]">
-              <div className="flex items-center gap-1.5 font-gta-display italic font-extrabold text-sm tracking-wider text-red-400 uppercase">
-                <ShieldAlert className="h-4 w-4 text-sky-400" />
-                <span>¡TE ESTÁN ARRESTANDO!</span>
-              </div>
-              <div className="h-2 w-full bg-white/15 overflow-hidden border border-black">
-                <div
-                  className="h-full bg-gradient-to-r from-sky-500 to-red-500 transition-all duration-75"
-                  style={{ width: `${Math.min(100, hud.arrestProgress)}%` }}
-                />
-              </div>
-            </div>
-          )}
-
           {/* Center-Top Toast Notification */}
-          {hud.toast && hud.arrestProgress <= 0 && (
-            <div className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 max-w-[90vw] bg-[#0d1118]/94 border-y-2 border-amber-400 px-4 py-1 font-gta-display italic font-bold text-base sm:text-lg tracking-wider text-white uppercase shadow-xl text-center z-30">
+          {hud.toast && (
+            <div className="pointer-events-none fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 max-w-[85vw] bg-[#0d1118]/94 border-y-2 border-amber-400 px-4 py-1 font-gta-display italic font-bold text-base sm:text-lg tracking-wider text-white uppercase shadow-xl text-center z-30">
               {hud.toast}
             </div>
           )}
@@ -505,7 +576,7 @@ export const GtaHud: React.FC<GtaHudProps> = ({
           )}
 
           {/* BOTTOM-LEFT: Steering Arrows (Vehicles) OR Tactical Joystick (On Foot) */}
-          <div className="fixed bottom-2.5 left-2.5 sm:bottom-3.5 sm:left-3.5 z-20">
+          <div className="hud-safe-bl fixed z-20">
             {hud.inVehicle ? (
               <div className="pointer-events-auto flex items-end gap-2">
                 <button
@@ -562,127 +633,183 @@ export const GtaHud: React.FC<GtaHudProps> = ({
             )}
           </div>
 
-          {/* BOTTOM-RIGHT: Action Row + Speedometer + Pedals/Combat (height-aware: zero overlap!) */}
-          <div className="hud-right-dock fixed bottom-2.5 right-2.5 sm:bottom-3.5 sm:right-3.5 z-20">
-            {/* Utility Action Row (Horn, Handbrake, Camera, Primary Action) */}
-            <div className="pointer-events-auto flex items-center gap-1.5">
-              {(!hud.inVehicle || isCar || isBoat) && (
-                <button
-                  onClick={onHorn}
-                  title="Bocina (H)"
-                  aria-label="Bocina"
-                  className="hud-action-btn gta-btn flex w-10 items-center justify-center rounded-sm text-white/90"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="h-4 w-4"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                  >
-                    <path d="M4 10v4h4l6 4V6L8 10H4z" />
-                    <path d="M17.5 9.5a3.5 3.5 0 010 5M20 7a7 7 0 010 10" strokeLinecap="round" />
-                  </svg>
-                </button>
-              )}
-
-              {isCar && (
-                <button
-                  title="Freno de mano / Derrape (Espacio)"
-                  aria-label="Freno de mano"
-                  className={`hud-action-btn gta-btn flex w-10 items-center justify-center rounded-sm font-gta-hud font-bold text-xs text-red-400 ${
-                    pressedMap.hand ? 'is-pressed border-red-400 bg-red-900/70 text-white' : ''
-                  }`}
-                  {...bindHold('hand')}
-                >
-                  (P)
-                </button>
-              )}
-
-              <button
-                onClick={onCamera}
-                title="Cambiar cámara (C)"
-                aria-label="Cámara"
-                className="hud-action-btn gta-btn flex w-10 items-center justify-center rounded-sm text-sky-300"
-              >
-                <Camera className="h-4 w-4" />
-              </button>
-
-              <button
-                onClick={onEnterExit}
-                title="Entrar / Salir / Robar (F)"
-                className={`hud-action-btn gta-btn gta-clip-slant flex items-center gap-1.5 px-3 font-gta-display italic font-extrabold text-sm sm:text-base tracking-wider uppercase ${
-                  hud.actionHighlight ? 'gta-btn-amber' : 'text-amber-300 border-amber-400/70'
-                }`}
-              >
-                {renderPrimaryActionIcon()}
-                <span>{hud.actionLabel}</span>
-              </button>
-            </div>
-
-            {/* Speedometer + Main Drive / Flight / Combat Controls */}
+          {/* BOTTOM-RIGHT: Action Row (in vehicle) OR Circular Thumb Arc (on foot) */}
+          <div className="hud-safe-br hud-right-dock fixed z-20">
             {hud.inVehicle ? (
-              <div className="hud-drive-row">
-                {speedBlock}
-                <div className="pointer-events-auto flex items-end gap-2">
-                  {isAir && (
-                    <div className="flex flex-col gap-1">
-                      <button
-                        aria-label="Subir altitud"
-                        className={`gta-btn flex h-[32px] w-[58px] items-center justify-center gap-0.5 rounded-sm text-sky-300 ${
-                          pressedMap.altUp ? 'is-pressed border-sky-400 bg-sky-900/70 text-white' : ''
-                        }`}
-                        {...bindHold('altUp')}
+              <>
+                <div className="pointer-events-auto flex items-center gap-1.5">
+                  {(isCar || isBoat) && (
+                    <button
+                      onClick={onHorn}
+                      title="Bocina (H)"
+                      aria-label="Bocina"
+                      className="hud-action-btn gta-btn flex w-10 items-center justify-center rounded-sm text-white/90"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="h-4 w-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
                       >
-                        <ChevronUp className="h-4 w-4 stroke-[2.8]" />
-                        <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
-                          SUBIR
-                        </span>
-                      </button>
-                      <button
-                        aria-label="Bajar altitud"
-                        className={`gta-btn flex h-[32px] w-[58px] items-center justify-center gap-0.5 rounded-sm text-amber-300 ${
-                          pressedMap.altDown ? 'is-pressed border-amber-400 bg-amber-900/70 text-white' : ''
-                        }`}
-                        {...bindHold('altDown')}
-                      >
-                        <ChevronDown className="h-4 w-4 stroke-[2.8]" />
-                        <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
-                          BAJAR
-                        </span>
-                      </button>
-                    </div>
+                        <path d="M4 10v4h4l6 4V6L8 10H4z" />
+                        <path d="M17.5 9.5a3.5 3.5 0 010 5M20 7a7 7 0 010 10" strokeLinecap="round" />
+                      </svg>
+                    </button>
+                  )}
+
+                  {isCar && (
+                    <button
+                      title="Freno de mano / Derrape (Espacio)"
+                      aria-label="Freno de mano"
+                      className={`hud-action-btn gta-btn flex w-10 items-center justify-center rounded-sm font-gta-hud font-bold text-xs text-red-400 ${
+                        pressedMap.hand ? 'is-pressed border-red-400 bg-red-900/70 text-white' : ''
+                      }`}
+                      {...bindHold('hand')}
+                    >
+                      (P)
+                    </button>
                   )}
 
                   <button
-                    aria-label="Freno o Reversa"
-                    className={`hud-pedal-brake gta-btn gta-btn-brake gta-clip-pedal flex flex-col items-center justify-center gap-0.5 text-red-300 ${
-                      pressedMap.brake ? 'is-pressed text-white' : ''
-                    }`}
-                    {...bindHold('brake')}
+                    onClick={onCamera}
+                    title="Cambiar cámara (C)"
+                    aria-label="Cámara"
+                    className="hud-action-btn gta-btn flex w-10 items-center justify-center rounded-sm text-sky-300"
                   >
-                    <ArrowDown className="h-5 w-5 stroke-[2.6]" />
-                    <span className="font-gta-hud text-[9px] font-bold tracking-widest uppercase">
-                      FRENO
-                    </span>
+                    <Camera className="h-4 w-4" />
                   </button>
 
                   <button
-                    aria-label="Acelerar"
-                    className={`hud-pedal-gas gta-btn gta-btn-gas gta-clip-pedal flex flex-col items-center justify-center gap-0.5 text-emerald-300 ${
-                      pressedMap.gas ? 'is-pressed text-white' : ''
+                    onClick={onEnterExit}
+                    title="Bajar / Salir (F)"
+                    className={`hud-action-btn gta-btn gta-clip-slant flex items-center gap-1.5 px-3 font-gta-display italic font-extrabold text-sm sm:text-base tracking-wider uppercase ${
+                      hud.actionHighlight ? 'gta-btn-amber' : 'text-amber-300 border-amber-400/70'
                     }`}
-                    {...bindHold('gas')}
                   >
-                    <ArrowUp className="h-6 w-6 stroke-[2.8]" />
-                    <span className="font-gta-hud text-[10px] font-bold tracking-widest uppercase">
-                      GAS
-                    </span>
+                    {renderPrimaryActionIcon()}
+                    <span>{hud.actionLabel}</span>
                   </button>
                 </div>
-              </div>
+
+                <div className="hud-drive-row">
+                  {speedBlock}
+                  <div className="pointer-events-auto flex items-end gap-2">
+                    {isAir && (
+                      <div className="flex flex-col gap-1">
+                        <button
+                          aria-label="Subir altitud"
+                          className={`gta-btn flex h-[32px] w-[58px] items-center justify-center gap-0.5 rounded-sm text-sky-300 ${
+                            pressedMap.altUp ? 'is-pressed border-sky-400 bg-sky-900/70 text-white' : ''
+                          }`}
+                          {...bindHold('altUp')}
+                        >
+                          <ChevronUp className="h-4 w-4 stroke-[2.8]" />
+                          <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
+                            SUBIR
+                          </span>
+                        </button>
+                        <button
+                          aria-label="Bajar altitud"
+                          className={`gta-btn flex h-[32px] w-[58px] items-center justify-center gap-0.5 rounded-sm text-amber-300 ${
+                            pressedMap.altDown ? 'is-pressed border-amber-400 bg-amber-900/70 text-white' : ''
+                          }`}
+                          {...bindHold('altDown')}
+                        >
+                          <ChevronDown className="h-4 w-4 stroke-[2.8]" />
+                          <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
+                            BAJAR
+                          </span>
+                        </button>
+                      </div>
+                    )}
+
+                    <button
+                      aria-label="Freno o Reversa"
+                      className={`hud-pedal-brake gta-btn gta-btn-brake gta-clip-pedal flex flex-col items-center justify-center gap-0.5 text-red-300 ${
+                        pressedMap.brake ? 'is-pressed text-white' : ''
+                      }`}
+                      {...bindHold('brake')}
+                    >
+                      <ArrowDown className="h-5 w-5 stroke-[2.6]" />
+                      <span className="font-gta-hud text-[9px] font-bold tracking-widest uppercase">
+                        FRENO
+                      </span>
+                    </button>
+
+                    <button
+                      aria-label="Acelerar"
+                      className={`hud-pedal-gas gta-btn gta-btn-gas gta-clip-pedal flex flex-col items-center justify-center gap-0.5 text-emerald-300 ${
+                        pressedMap.gas ? 'is-pressed text-white' : ''
+                      }`}
+                      {...bindHold('gas')}
+                    >
+                      <ArrowUp className="h-6 w-6 stroke-[2.8]" />
+                      <span className="font-gta-hud text-[10px] font-bold tracking-widest uppercase">
+                        GAS
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </>
             ) : (
-              <div className="pointer-events-auto flex items-end gap-2">
+              /* Ergonomic circular thumb arc */
+              <div className="pointer-events-auto relative h-[156px] w-[198px] sm:h-[176px] sm:w-[224px]">
+                {/* Camera quick button (top-left of thumb zone) */}
+                <button
+                  onClick={onCamera}
+                  title="Cambiar cámara (C)"
+                  aria-label="Cámara"
+                  className="ff-circle-btn absolute top-0 right-[120px] sm:right-[138px] h-10 w-10 text-sky-300"
+                >
+                  <Camera className="h-4 w-4" />
+                </button>
+
+                {/* Jump (top-right of arc) */}
+                <button
+                  aria-label="Saltar"
+                  className={`ff-circle-btn absolute top-1 right-1 h-[54px] w-[54px] sm:h-[60px] sm:w-[60px] text-white ${
+                    pressedMap.jump ? 'is-pressed border-sky-400 text-sky-200' : ''
+                  }`}
+                  {...bindHold('jump')}
+                >
+                  <ArrowUp className="h-5 w-5 stroke-[2.6]" />
+                  <span className="font-gta-hud text-[8px] font-bold tracking-wider uppercase leading-none">
+                    SALTAR
+                  </span>
+                </button>
+
+                {/* Sprint (upper-left of arc) */}
+                <button
+                  aria-label="Correr"
+                  className={`ff-circle-btn absolute top-[26px] right-[72px] sm:right-[84px] h-[52px] w-[52px] sm:h-[58px] sm:w-[58px] text-amber-300 ${
+                    pressedMap.sprint ? 'is-pressed border-amber-400 text-white' : ''
+                  }`}
+                  {...bindHold('sprint')}
+                >
+                  <Footprints className="h-4 w-4 stroke-[2.3]" />
+                  <span className="font-gta-hud text-[8px] font-bold tracking-wider uppercase leading-none mt-0.5">
+                    CORRER
+                  </span>
+                </button>
+
+                {/* Primary Interact / Enter Vehicle (lower-left of arc) */}
+                <button
+                  onClick={onEnterExit}
+                  title="Entrar / Subir / Robar (F)"
+                  className={`ff-circle-btn absolute bottom-2 right-[96px] sm:right-[112px] h-[58px] w-[58px] sm:h-[64px] sm:w-[64px] gap-0.5 ${
+                    hud.actionHighlight
+                      ? 'border-amber-300 bg-gradient-to-b from-amber-500 to-amber-700 text-[#090b10]'
+                      : 'border-amber-400/75 text-amber-300'
+                  }`}
+                >
+                  {renderPrimaryActionIcon()}
+                  <span className="font-gta-hud text-[8px] font-extrabold tracking-wider uppercase leading-none">
+                    {hud.actionLabel}
+                  </span>
+                </button>
+
+                {/* Main Big Attack / Punch Button */}
                 <button
                   aria-label="Golpear"
                   onPointerDown={(e) => {
@@ -690,35 +817,11 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                     e.stopPropagation();
                     onPunch();
                   }}
-                  className="gta-btn gta-clip-slant flex h-[60px] w-[68px] sm:h-[70px] sm:w-[78px] flex-col items-center justify-center gap-0.5 border-red-400/80 bg-[#7f1d1d]/85 text-red-200 active:bg-red-600 active:text-white"
+                  className="ff-circle-btn ff-circle-punch absolute bottom-1 right-1 h-[76px] w-[76px] sm:h-[86px] sm:w-[86px] text-white"
                 >
-                  <Hand className="h-5 w-5 sm:h-6 sm:w-6 stroke-[2.4]" />
-                  <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
+                  <Hand className="h-7 w-7 sm:h-8 sm:w-8 stroke-[2.4]" />
+                  <span className="font-gta-hud text-[9px] font-extrabold tracking-wider uppercase leading-none mt-0.5">
                     GOLPEAR
-                  </span>
-                </button>
-                <button
-                  aria-label="Correr"
-                  className={`gta-btn gta-clip-slant flex h-[54px] w-[58px] sm:h-[64px] sm:w-[66px] flex-col items-center justify-center gap-0.5 text-amber-300 ${
-                    pressedMap.sprint ? 'is-pressed border-amber-400 text-white' : ''
-                  }`}
-                  {...bindHold('sprint')}
-                >
-                  <Footprints className="h-5 w-5 stroke-[2.2]" />
-                  <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
-                    CORRER
-                  </span>
-                </button>
-                <button
-                  aria-label="Saltar"
-                  className={`gta-btn gta-clip-slant flex h-[58px] w-[60px] sm:h-[68px] sm:w-[72px] flex-col items-center justify-center gap-0.5 text-white ${
-                    pressedMap.jump ? 'is-pressed border-sky-400 text-sky-200' : ''
-                  }`}
-                  {...bindHold('jump')}
-                >
-                  <ArrowUp className="h-6 w-6 stroke-[2.6]" />
-                  <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
-                    SALTAR
                   </span>
                 </button>
               </div>
