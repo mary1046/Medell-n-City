@@ -41,6 +41,8 @@ const INITIAL_HUD: HudSnapshot = {
   completedMissions: [],
   missionsAvailable: [],
   soccerGoals: 0,
+  arrestProgress: 0,
+  policeNearbyCount: 0,
 };
 
 export default function App() {

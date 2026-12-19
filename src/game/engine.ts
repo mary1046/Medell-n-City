@@ -14,6 +14,7 @@ import {
   createBoat,
   createHelicopter,
   createHumanCharacter,
+  createPoliceOfficer,
   createVehicle,
   poseJoints,
 } from './models';
@@ -256,6 +257,19 @@ interface Pedestrian {
   punchCd: number;
 }
 
+interface PoliceOfficer {
+  g: THREE.Group;
+  limbs: HumanLimbs;
+  x: number;
+  z: number;
+  angle: number;
+  cycle: number;
+  fall: number;
+  hp: number;
+  hitCd: number;
+  fromCar?: boolean;
+}
+
 interface DoorSpot {
   x: number;
   z: number;
@@ -329,6 +343,9 @@ export class MedellinGameEngine {
   private specialVehicles: SpecialVehicle[] = [];
   private activeSpecial: SpecialVehicle | null = null;
   private peds: Pedestrian[] = [];
+  private policeOfficers: PoliceOfficer[] = [];
+  private policeSpawnCd = 0;
+  private policeAlerted = false;
   private doors: DoorSpot[] = [];
   private interiors: InteriorDef[] = [];
   private fx: FxParticle[] = [];
@@ -400,6 +417,7 @@ export class MedellinGameEngine {
   private armor = 65;
   private wantedStars = 0;
   private wantedTimer = 0;
+  private arrestProgress = 0;
   private toast: string | null = null;
   private toastTimer = 0;
   private vehiclePlate = 'MDE 428';
@@ -647,11 +665,11 @@ export class MedellinGameEngine {
       this.hemiLight.groundColor.setHex(0x3b5920);
       this.hemiLight.intensity = 0.92;
       this.ambientLight.intensity = 0.28;
-      this.renderer.toneMappingExposure = 1.12;
-      if (this.lampHeadMat) this.lampHeadMat.emissiveIntensity = 0.25;
-      if (this.brickMat) this.brickMat.emissiveIntensity = 0.05;
-      if (this.midMat) this.midMat.emissiveIntensity = 0.05;
-      if (this.glassMat) this.glassMat.emissiveIntensity = 0.08;
+      this.renderer.toneMappingExposure = 1.1;
+      if (this.lampHeadMat) this.lampHeadMat.emissiveIntensity = 0.08;
+      if (this.brickMat) this.brickMat.emissiveIntensity = 0.0;
+      if (this.midMat) this.midMat.emissiveIntensity = 0.0;
+      if (this.glassMat) this.glassMat.emissiveIntensity = 0.0;
     } else if (mode === 'sunset') {
       fog.color.setHex(0xde8254);
       fog.density = 0.00032;
@@ -1224,6 +1242,27 @@ export class MedellinGameEngine {
           }
         }
       })
+    );
+
+    // Urban concrete plazas beneath central Medellín blocks (eliminates bare flat lawn around buildings)
+    const plazas: { x: number; y: number; z: number; sx: number; sy: number; sz: number }[] = [];
+    xInt.forEach(([x0, x1]) =>
+      zInt.forEach(([z0, z1]) => {
+        const cx = (x0 + x1) / 2;
+        const cz = (z0 + z1) / 2;
+        if (Math.abs(cx) > 2200 || Math.abs(cz) > 2200) return;
+        const pw = x1 - x0 - ROAD_WIDTH - 6;
+        const pd = z1 - z0 - ROAD_WIDTH - 6;
+        if (pw > 30 && pd > 30 && !this.isInReservedPad(cx, cz)) {
+          plazas.push({ x: cx, y: 0.02, z: cz, sx: pw, sy: 0.14, sz: pd });
+        }
+      })
+    );
+    this.makeInst(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({ map: this.tex.concretePlaza, roughness: 0.92 }),
+      plazas,
+      900
     );
 
     this.brickMat = new THREE.MeshStandardMaterial({
@@ -1909,6 +1948,30 @@ export class MedellinGameEngine {
     const fx = Math.sin(this.personState.angle);
     const fz = Math.cos(this.personState.angle);
 
+    // Check Policía Nacional officers first (allows fighting back to break arrest!)
+    for (let i = 0; i < this.policeOfficers.length; i++) {
+      const po = this.policeOfficers[i];
+      if (po.fall > 0) continue;
+      const dx = po.x - px;
+      const dz = po.z - pz;
+      const d = Math.hypot(dx, dz);
+      if (d < 3.1 && (dx * fx + dz * fz) / (d || 1) > 0.2) {
+        po.hp -= 45;
+        po.x += (dx / (d || 1)) * 1.1;
+        po.z += (dz / (d || 1)) * 1.1;
+        this.arrestProgress = Math.max(0, this.arrestProgress - 35);
+        this.audio.playPunch(true);
+        this.screenShake = 0.2;
+        this.spawnFx(po.x, this.personState.y + 1.35, po.z, 7, false, 0xfef08a);
+        if (po.hp <= 0) {
+          po.fall = 5.5;
+          this.addWanted(1);
+          this.showToast('¡Oficial derribado! Escapa rápido');
+        }
+        return;
+      }
+    }
+
     for (let i = 0; i < this.peds.length; i++) {
       const p = this.peds[i];
       if (p.fall > 0) continue;
@@ -2492,11 +2555,19 @@ export class MedellinGameEngine {
           const dx = ref.x - tc.x;
           const dz = ref.z - tc.z;
           const dist = Math.hypot(dx, dz) || 1;
-          const chaseSpeed = 16 + this.wantedStars * 2.2;
-          tc.x += (dx / dist) * chaseSpeed * dt;
-          tc.z += (dz / dist) * chaseSpeed * dt;
           tc.baseRot = Math.atan2(dx, dz);
           tc.yawOff *= 0.85;
+          // Brake and pull up alongside the player, then deploy on-foot officers to arrest!
+          if (dist > 17) {
+            const chaseSpeed = 16 + this.wantedStars * 2.0;
+            tc.x += (dx / dist) * chaseSpeed * dt;
+            tc.z += (dz / dist) * chaseSpeed * dt;
+          } else if (this.policeOfficers.length < Math.min(5, this.wantedStars + 1) && this.policeSpawnCd <= 0) {
+            const perpX = -dz / dist;
+            const perpZ = dx / dist;
+            this.spawnPoliceOfficer(tc.x + perpX * 2.8, tc.z + perpZ * 2.8);
+            this.policeSpawnCd = 2.6;
+          }
         } else {
           if (tc.axis === 'z') {
             tc.z += tc.speed * tc.dir * dt;
@@ -2675,9 +2746,156 @@ export class MedellinGameEngine {
       this.health = 100;
       this.armor = 50;
       this.wantedStars = 0;
+      this.arrestProgress = 0;
+      this.clearPoliceOfficers();
       this.cash = Math.max(0, this.cash - 25000);
       this.fastTravel(170, 500, -Math.PI / 2, 'Hospital El Poblado');
       this.showToast('Hospital: -$25,000 COP');
+    }
+  }
+
+  // --- ON-FOOT POLICÍA NACIONAL & ARREST SYSTEM ---
+  private spawnPoliceOfficer(x: number, z: number) {
+    const g = createPoliceOfficer(this.tex.radialShadow);
+    g.rotation.order = 'YXZ';
+    g.position.set(x, getGroundHeight(x, z), z);
+    this.scene.add(g);
+    this.policeOfficers.push({
+      g,
+      limbs: g.userData.limbs as HumanLimbs,
+      x,
+      z,
+      angle: 0,
+      cycle: Math.random() * 6,
+      fall: 0,
+      hp: 90,
+      hitCd: 0,
+    });
+    if (!this.policeAlerted) {
+      this.policeAlerted = true;
+      this.showToast('¡ALTO! POLICÍA NACIONAL');
+    }
+  }
+
+  private clearPoliceOfficers() {
+    for (let i = 0; i < this.policeOfficers.length; i++) {
+      this.scene.remove(this.policeOfficers[i].g);
+    }
+    this.policeOfficers = [];
+    this.arrestProgress = 0;
+    this.policeAlerted = false;
+  }
+
+  private arrestPlayer() {
+    this.clearPoliceOfficers();
+    this.wantedStars = 0;
+    this.health = 100;
+    this.armor = 40;
+    this.cash = Math.max(0, this.cash - 35000);
+    this.inVehicle = false;
+    this.activeSpecial = null;
+    this.carState.speed = 0;
+    this.fastTravel(170, 500, -Math.PI / 2, 'Estación de Policía');
+    this.showToast('¡ARRESTADO! Multa -$35,000 COP');
+    this.audio.playCrash(0.6);
+  }
+
+  private updatePoliceOfficers(dt: number) {
+    if (this.policeSpawnCd > 0) this.policeSpawnCd -= dt;
+
+    if (this.wantedStars <= 0 || this.curInterior || !this.started) {
+      if (this.policeOfficers.length > 0 && this.wantedStars <= 0) {
+        this.clearPoliceOfficers();
+      }
+      this.arrestProgress = Math.max(0, this.arrestProgress - dt * 50);
+      return;
+    }
+
+    const ref = this.activeRef();
+    const targetCount = Math.min(5, this.wantedStars + 1);
+
+    // Ensure officers always show up on foot when player is wanted (even if patrol cars are far away)
+    if (
+      !this.activeSpecial &&
+      this.policeOfficers.length < targetCount &&
+      this.policeSpawnCd <= 0 &&
+      Math.abs(ref.y) < 3
+    ) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 20 + Math.random() * 14;
+      this.spawnPoliceOfficer(ref.x + Math.cos(ang) * dist, ref.z + Math.sin(ang) * dist);
+      this.policeSpawnCd = 3.2;
+    }
+
+    let capturing = 0;
+    const playerSpeed = Math.abs(ref.speed);
+
+    for (let i = this.policeOfficers.length - 1; i >= 0; i--) {
+      const po = this.policeOfficers[i];
+      if (po.fall > 0) {
+        po.fall -= dt;
+        po.g.rotation.x += (-1.5 - po.g.rotation.x) * 0.2;
+        if (po.fall <= 0) {
+          this.scene.remove(po.g);
+          this.policeOfficers.splice(i, 1);
+        }
+        continue;
+      }
+
+      const dx = ref.x - po.x;
+      const dz = ref.z - po.z;
+      const dist = Math.hypot(dx, dz) || 0.01;
+
+      if (dist > 140) {
+        this.scene.remove(po.g);
+        this.policeOfficers.splice(i, 1);
+        continue;
+      }
+
+      po.angle = Math.atan2(dx, dz);
+      po.g.rotation.set(0, po.angle, 0);
+      if (po.hitCd > 0) po.hitCd -= dt;
+
+      const reachDist = this.inVehicle ? 4.8 : 2.9;
+      if (dist > reachDist) {
+        const sp = 5.4 + this.wantedStars * 0.45;
+        po.x += (dx / dist) * sp * dt;
+        po.z += (dz / dist) * sp * dt;
+        po.cycle += dt * sp * 3.1;
+        const sw = Math.sin(po.cycle) * 0.72;
+        po.limbs.leftLeg.rotation.x = sw;
+        po.limbs.rightLeg.rotation.x = -sw;
+        po.limbs.leftArm.rotation.x = -sw * 0.85;
+        po.limbs.rightArm.rotation.x = sw * 0.85;
+        poseJoints(po.limbs);
+      } else {
+        // Officer has caught up: hold baton out & arrest (or tap player slightly if on foot)
+        po.limbs.leftLeg.rotation.x = 0;
+        po.limbs.rightLeg.rotation.x = 0;
+        po.limbs.rightArm.rotation.x = -1.35;
+        po.limbs.leftArm.rotation.x = -0.5;
+        poseJoints(po.limbs);
+
+        if (!this.inVehicle || playerSpeed < 4.5) {
+          capturing++;
+          if (!this.inVehicle && po.hitCd <= 0) {
+            po.hitCd = 1.4;
+            this.damagePlayer(4);
+            this.audio.playPunch(true);
+          }
+        }
+      }
+
+      po.g.position.set(po.x, getGroundHeight(po.x, po.z) + 0.08, po.z);
+    }
+
+    if (capturing > 0) {
+      this.arrestProgress = Math.min(100, this.arrestProgress + dt * (28 + capturing * 14));
+      if (this.arrestProgress >= 100) {
+        this.arrestPlayer();
+      }
+    } else {
+      this.arrestProgress = Math.max(0, this.arrestProgress - dt * 36);
     }
   }
 
@@ -3182,6 +3400,8 @@ export class MedellinGameEngine {
         description: m.description,
       })),
       soccerGoals: this.soccerGoals,
+      arrestProgress: Math.round(this.arrestProgress),
+      policeNearbyCount: this.policeOfficers.filter((o) => o.fall <= 0).length,
     });
   }
 
@@ -3247,6 +3467,21 @@ export class MedellinGameEngine {
             ctx.fillStyle = tc.type === 'taxi' ? '#facc15' : '#cbd5e1';
             ctx.fillRect(tx(tc.x) - 1.5, ty(tc.z) - 1.5, 3, 3);
           }
+        }
+      }
+
+      // On-foot Policía Nacional officers
+      for (let i = 0; i < this.policeOfficers.length; i++) {
+        const po = this.policeOfficers[i];
+        if (po.fall > 0) continue;
+        if (Math.abs(po.x - a.x) < R && Math.abs(po.z - a.z) < R) {
+          ctx.fillStyle = policeFlash ? '#2563eb' : '#ef4444';
+          ctx.beginPath();
+          ctx.arc(tx(po.x), ty(po.z), 3.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.stroke();
         }
       }
 
@@ -3461,6 +3696,7 @@ export class MedellinGameEngine {
         this.updateSoccerBall(dt);
       }
       this.updatePeds(dt);
+      this.updatePoliceOfficers(dt);
       this.updateFx(dt);
       this.updateWreck(dt);
       this.updateCamera(dt);

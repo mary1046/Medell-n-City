@@ -88,6 +88,8 @@ export interface HudSnapshot {
   completedMissions: string[];
   missionsAvailable: { id: string; title: string; reward: number; description: string }[];
   soccerGoals: number;
+  arrestProgress: number; // 0..100
+  policeNearbyCount: number;
 }
 
 export interface FastTravelSpot {

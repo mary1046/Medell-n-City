@@ -107,3 +107,190 @@
     0 6px 0 #090b10,
     0 12px 28px rgba(0, 0, 0, 0.85);
 }
+
+/* Height-aware GTA Mobile HUD (prevents overlap on short landscape Chrome screens like 800x320) */
+.hud-radar {
+  width: 118px;
+  height: 86px;
+}
+.hud-bars {
+  width: 118px;
+}
+.hud-top-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.hud-cash-text {
+  font-size: 1.55rem;
+}
+.hud-right-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.hud-speedo-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.hud-speedo-num {
+  font-size: 2.5rem;
+}
+.hud-drive-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.hud-util-btn {
+  height: 34px;
+  min-width: 34px;
+}
+.hud-action-btn {
+  height: 40px;
+}
+.hud-steer-btn {
+  width: 58px;
+  height: 56px;
+}
+.hud-pedal-brake {
+  width: 58px;
+  height: 62px;
+}
+.hud-pedal-gas {
+  width: 68px;
+  height: 80px;
+}
+.hud-joy {
+  width: 102px;
+  height: 102px;
+}
+.hud-mission-strip {
+  top: 132px;
+  left: 10px;
+  right: 10px;
+}
+.hud-sector-text {
+  font-size: 0.88rem;
+}
+.hud-ave-text {
+  font-size: 0.58rem;
+}
+
+@media (min-width: 640px) and (min-height: 521px) {
+  .hud-radar {
+    width: 158px;
+    height: 116px;
+  }
+  .hud-bars {
+    width: 158px;
+  }
+  .hud-cash-text {
+    font-size: 2rem;
+  }
+  .hud-speedo-num {
+    font-size: 3.25rem;
+  }
+  .hud-util-btn {
+    height: 38px;
+    min-width: 38px;
+  }
+  .hud-action-btn {
+    height: 44px;
+  }
+  .hud-steer-btn {
+    width: 66px;
+    height: 64px;
+  }
+  .hud-pedal-brake {
+    width: 68px;
+    height: 72px;
+  }
+  .hud-pedal-gas {
+    width: 82px;
+    height: 92px;
+  }
+  .hud-joy {
+    width: 114px;
+    height: 114px;
+  }
+  .hud-mission-strip {
+    top: 168px;
+    left: 14px;
+    right: auto;
+    width: 320px;
+  }
+  .hud-sector-text {
+    font-size: 1.05rem;
+  }
+  .hud-ave-text {
+    font-size: 0.65rem;
+  }
+}
+
+/* Compact Landscape Phone Mode (short height <= 520px, e.g. Android Chrome landscape) */
+@media (max-height: 520px) {
+  .hud-radar {
+    width: 104px;
+    height: 72px;
+  }
+  .hud-bars {
+    width: 104px;
+  }
+  .hud-top-stats {
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 10px;
+  }
+  .hud-cash-text {
+    font-size: 1.3rem;
+  }
+  .hud-util-btn {
+    height: 30px;
+    min-width: 30px;
+  }
+  .hud-action-btn {
+    height: 36px;
+  }
+  .hud-drive-row {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  .hud-speedo-num {
+    font-size: 2.15rem;
+  }
+  .hud-steer-btn {
+    width: 56px;
+    height: 52px;
+  }
+  .hud-pedal-brake {
+    width: 56px;
+    height: 56px;
+  }
+  .hud-pedal-gas {
+    width: 64px;
+    height: 68px;
+  }
+  .hud-joy {
+    width: 88px;
+    height: 88px;
+  }
+  .hud-mission-strip {
+    top: 10px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: 245px;
+  }
+  .hud-sector-text {
+    font-size: 0.78rem;
+  }
+  .hud-ave-text {
+    font-size: 0.54rem;
+  }
+}
+

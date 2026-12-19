@@ -18,6 +18,7 @@ import {
   Plane,
   Radio,
   RotateCcw,
+  ShieldAlert,
   Star,
   Sun,
   Sunset,
@@ -150,55 +151,111 @@ export const GtaHud: React.FC<GtaHudProps> = ({
 
   const renderPrimaryActionIcon = () => {
     if (hud.inVehicle || hud.inInterior || hud.actionLabel === 'SALIR' || hud.actionLabel === 'BAJAR') {
-      return <DoorOpen className="h-4 w-4 sm:h-5 sm:w-5 stroke-[2.4]" />;
+      return <DoorOpen className="h-4 w-4 stroke-[2.4]" />;
     }
     if (hud.actionLabel === 'VOLAR') {
-      return <Plane className="h-4 w-4 sm:h-5 sm:w-5 stroke-[2.4]" />;
+      return <Plane className="h-4 w-4 stroke-[2.4]" />;
     }
     if (hud.actionLabel === 'NAVEGAR') {
-      return <Anchor className="h-4 w-4 sm:h-5 sm:w-5 stroke-[2.4]" />;
+      return <Anchor className="h-4 w-4 stroke-[2.4]" />;
     }
-    return <Car className="h-4 w-4 sm:h-5 sm:w-5 stroke-[2.4]" />;
+    return <Car className="h-4 w-4 stroke-[2.4]" />;
   };
+
+  const speedBlock = hud.inVehicle && (
+    <div className="hud-speedo-wrap pointer-events-none shrink-0 mb-0.5">
+      <div className="flex items-end gap-1.5">
+        {isCar && (
+          <div className="mb-1 bg-[#facc15] text-[#090b10] px-1.5 py-0.5 border border-[#090b10] font-gta-display font-extrabold text-[10px] leading-none tracking-wide shadow">
+            {hud.vehiclePlate}
+          </div>
+        )}
+        {isAir && (
+          <div className="mb-1 bg-[#0c4a6e]/95 border border-sky-300/60 px-1.5 py-0.5 font-gta-hud font-bold text-[10px] text-sky-200 leading-none">
+            ALT {Math.max(0, Math.round(hud.altitudeM))}m
+          </div>
+        )}
+        {isBoat && (
+          <div className="mb-1 bg-[#0c4a6e]/95 border border-sky-300/60 px-1.5 py-0.5 font-gta-hud font-bold text-[10px] text-sky-200 leading-none uppercase">
+            LANCHA
+          </div>
+        )}
+        {isCar && (
+          <div className="mb-1 bg-[#090b10]/90 border border-white/30 px-1.5 py-0.5 font-gta-hud font-bold text-xs text-amber-400 leading-none">
+            {hud.gear}
+          </div>
+        )}
+        <div className="flex items-baseline gap-0.5">
+          <span className="hud-speedo-num font-gta-display italic font-extrabold leading-[0.82] text-white gta-text-shadow">
+            {Math.round(hud.speedKmh)}
+          </span>
+          <span className="font-gta-hud text-[9px] font-bold tracking-wider text-white/85 gta-text-shadow">
+            KM/H
+          </span>
+        </div>
+      </div>
+      {isCar && (
+        <div className="mt-1 flex gap-[2px] w-28 sm:w-36">
+          {Array.from({ length: 12 }).map((_, idx) => {
+            const thresh = (idx + 1) / 12;
+            const lit = hud.rpmRatio >= thresh * 0.92;
+            const color =
+              idx >= 9 ? 'bg-red-500' : idx >= 6 ? 'bg-amber-400' : 'bg-emerald-400';
+            return (
+              <div
+                key={idx}
+                className={`h-1.5 flex-1 skew-x-[-18deg] ${
+                  lit ? color : 'bg-black/55 border border-white/15'
+                }`}
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden select-none">
-      {/* Subtle Impact Vignette */}
+      {/* Subtle Impact / Arrest Vignette */}
       <div
         className="pointer-events-none fixed inset-0 transition-opacity duration-100"
         style={{
-          opacity: hud.impactFlash * 0.75,
-          background: 'radial-gradient(circle, transparent 48%, rgba(220,38,38,0.68) 100%)',
+          opacity: Math.max(hud.impactFlash * 0.75, hud.arrestProgress > 10 ? (hud.arrestProgress / 100) * 0.5 : 0),
+          background:
+            hud.arrestProgress > 10 && hud.impactFlash < 0.25
+              ? 'radial-gradient(circle, transparent 46%, rgba(37,99,235,0.58) 78%, rgba(220,38,38,0.68) 100%)'
+              : 'radial-gradient(circle, transparent 48%, rgba(220,38,38,0.68) 100%)',
         }}
       />
 
       {/* Cinematic Colombian GTA Start Overlay */}
       {!hud.started && (
-        <div className="pointer-events-auto fixed inset-0 flex flex-col items-center justify-between bg-gradient-to-b from-black/50 via-transparent to-black/78 px-6 py-12">
-          <div className="flex flex-col items-center text-center mt-8 sm:mt-12">
-            <h1 className="font-gta-display italic font-extrabold tracking-tight text-white uppercase leading-[0.86] text-[clamp(3.3rem,14vw,7.4rem)] gta-title-stroke">
+        <div className="pointer-events-auto fixed inset-0 flex flex-col items-center justify-between bg-gradient-to-b from-black/50 via-transparent to-black/78 px-6 py-8">
+          <div className="flex flex-col items-center text-center mt-4 sm:mt-10">
+            <h1 className="font-gta-display italic font-extrabold tracking-tight text-white uppercase leading-[0.86] text-[clamp(2.8rem,11vw,7rem)] gta-title-stroke">
               MEDELLÍN
             </h1>
             <div className="flex items-center gap-3 -mt-1">
-              <span className="font-gta-display italic font-extrabold text-amber-400 tracking-wider text-[clamp(1.85rem,7vw,3.6rem)] gta-title-stroke">
+              <span className="font-gta-display italic font-extrabold text-amber-400 tracking-wider text-[clamp(1.6rem,6vw,3.4rem)] gta-title-stroke">
                 LIBRE 3D
               </span>
             </div>
-            <div className="mt-2.5 flex h-1.5 w-48 sm:w-64 overflow-hidden shadow-lg border border-black/80">
+            <div className="mt-2 flex h-1.5 w-44 sm:w-64 overflow-hidden shadow-lg border border-black/80">
               <div className="w-1/2 bg-[#facc15]" />
               <div className="w-1/4 bg-[#1d4ed8]" />
               <div className="w-1/4 bg-[#dc2626]" />
             </div>
           </div>
 
-          <div className="flex flex-col items-center gap-4 mb-6">
+          <div className="flex flex-col items-center gap-3 mb-2">
             <button
               onClick={onStart}
-              className="gta-btn gta-btn-amber gta-clip-slant px-14 py-3.5 font-gta-display italic font-extrabold text-3xl tracking-[0.14em] uppercase"
+              className="gta-btn gta-btn-amber gta-clip-slant px-12 py-3 font-gta-display italic font-extrabold text-2xl sm:text-3xl tracking-[0.14em] uppercase"
             >
               JUGAR
             </button>
-            <div className="hidden sm:flex flex-wrap justify-center items-center gap-x-3 gap-y-1 text-xs font-semibold tracking-wider text-white/90 uppercase gta-text-shadow">
+            <div className="hidden md:flex flex-wrap justify-center items-center gap-x-3 gap-y-1 text-xs font-semibold tracking-wider text-white/90 uppercase gta-text-shadow">
               <span>WASD Mover</span>
               <span>·</span>
               <span>F Subir / Bajar</span>
@@ -213,83 +270,80 @@ export const GtaHud: React.FC<GtaHudProps> = ({
         </div>
       )}
 
-      {/* ACTIVE VERTICAL-FIRST GTA COLOMBIANO HUD */}
+      {/* ACTIVE RESPONSIVE GTA MOBILE HUD (Zero Overlap on Portrait OR Landscape Phones!) */}
       {hud.started && (
         <>
-          {/* TOP BAR: Left = Compact GTA Radar & Bars | Right = Cash, Stars & Utility Icons */}
-          <div className="fixed top-2.5 left-2.5 right-2.5 sm:top-3.5 sm:left-3.5 sm:right-3.5 flex items-start justify-between gap-2">
-            {/* TOP-LEFT: Compact Radar + Flush Health/Armor/Motor Bars */}
-            <div className="flex flex-col shrink-0">
-              <button
-                onClick={() => {
-                  setMissionsOpen(false);
-                  setMapOpen(true);
-                }}
-                title="Abrir mapa completo (M)"
-                className="pointer-events-auto relative h-[86px] w-[116px] sm:h-[116px] sm:w-[156px] overflow-hidden border-2 border-[#090b10] bg-[#1e232c] shadow-[0_6px_18px_rgba(0,0,0,0.75)] ring-1 ring-white/25 cursor-pointer"
-              >
-                <canvas
-                  ref={minimapRef}
-                  width={176}
-                  height={132}
-                  className="block h-full w-full"
+          {/* TOP-LEFT: Compact Radar + Flush Bars + Unboxed Sector Label */}
+          <div className="fixed top-2 left-2.5 sm:top-3 sm:left-3 flex flex-col shrink-0 z-20">
+            <button
+              onClick={() => {
+                setMissionsOpen(false);
+                setMapOpen(true);
+              }}
+              title="Abrir mapa completo (M)"
+              className="hud-radar pointer-events-auto relative overflow-hidden border-2 border-[#090b10] bg-[#1e232c] shadow-[0_6px_18px_rgba(0,0,0,0.75)] ring-1 ring-white/25 cursor-pointer"
+            >
+              <canvas
+                ref={minimapRef}
+                width={176}
+                height={132}
+                className="block h-full w-full"
+              />
+              <span className="absolute top-0.5 left-1/2 -translate-x-1/2 bg-[#090b10]/90 px-1 text-[8px] font-gta-hud font-bold text-white border border-white/25">
+                N
+              </span>
+              <div className="absolute bottom-0 inset-x-0 flex h-[3px]">
+                <div className="w-1/2 bg-[#facc15]" />
+                <div className="w-1/4 bg-[#1d4ed8]" />
+                <div className="w-1/4 bg-[#dc2626]" />
+              </div>
+            </button>
+
+            <div className="hud-bars mt-1 flex gap-1 bg-[#090b10]/90 p-[2px] border border-black">
+              <div className="h-[6px] flex-1 bg-white/15 overflow-hidden" title="Salud">
+                <div
+                  className="h-full bg-[#22c55e] transition-all duration-150"
+                  style={{ width: `${Math.max(0, Math.min(100, hud.health))}%` }}
                 />
-                <span className="absolute top-0.5 left-1/2 -translate-x-1/2 bg-[#090b10]/90 px-1 text-[8px] sm:text-[9px] font-gta-hud font-bold text-white border border-white/25">
-                  N
-                </span>
-                <div className="absolute bottom-0 inset-x-0 flex h-[3px]">
-                  <div className="w-1/2 bg-[#facc15]" />
-                  <div className="w-1/4 bg-[#1d4ed8]" />
-                  <div className="w-1/4 bg-[#dc2626]" />
-                </div>
-              </button>
-
-              {/* Flush Health / Armor / Vehicle Damage Bars */}
-              <div className="mt-1 flex w-[116px] sm:w-[156px] gap-1 bg-[#090b10]/90 p-[2px] border border-black">
-                <div className="h-[6px] sm:h-[7px] flex-1 bg-white/15 overflow-hidden" title="Salud">
+              </div>
+              <div className="h-[6px] flex-1 bg-white/15 overflow-hidden" title="Blindaje">
+                <div
+                  className="h-full bg-[#38bdf8] transition-all duration-150"
+                  style={{ width: `${Math.max(0, Math.min(100, hud.armor))}%` }}
+                />
+              </div>
+              {hud.inVehicle && (
+                <div className="h-[6px] flex-1 bg-white/15 overflow-hidden" title="Vehículo">
                   <div
-                    className="h-full bg-[#22c55e] transition-all duration-150"
-                    style={{ width: `${Math.max(0, Math.min(100, hud.health))}%` }}
+                    className={`h-full transition-all duration-150 ${
+                      hud.carHealth < 35 ? 'bg-red-500' : hud.carHealth < 65 ? 'bg-amber-400' : 'bg-yellow-300'
+                    }`}
+                    style={{ width: `${Math.max(0, Math.min(100, hud.carHealth))}%` }}
                   />
                 </div>
-                <div className="h-[6px] sm:h-[7px] flex-1 bg-white/15 overflow-hidden" title="Blindaje">
-                  <div
-                    className="h-full bg-[#38bdf8] transition-all duration-150"
-                    style={{ width: `${Math.max(0, Math.min(100, hud.armor))}%` }}
-                  />
-                </div>
-                {hud.inVehicle && (
-                  <div className="h-[6px] sm:h-[7px] flex-1 bg-white/15 overflow-hidden" title="Vehículo">
-                    <div
-                      className={`h-full transition-all duration-150 ${
-                        hud.carHealth < 35 ? 'bg-red-500' : hud.carHealth < 65 ? 'bg-amber-400' : 'bg-yellow-300'
-                      }`}
-                      style={{ width: `${Math.max(0, Math.min(100, hud.carHealth))}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Crisp Unboxed Sector & Avenue Text */}
-              <div className="mt-0.5 flex flex-col leading-none">
-                <span className="font-gta-display italic font-extrabold text-sm sm:text-base tracking-wide text-white uppercase gta-text-shadow truncate max-w-[140px] sm:max-w-[190px]">
-                  {hud.inInterior && hud.interiorName ? hud.interiorName : hud.sector}
-                </span>
-                <span className="font-gta-hud text-[9px] sm:text-[10px] font-bold tracking-widest text-amber-300 uppercase gta-text-shadow truncate max-w-[140px] sm:max-w-[190px]">
-                  {hud.inInterior && hud.interiorName === 'ESTADIO ATANASIO'
-                    ? `GOLES: ${hud.soccerGoals}`
-                    : hud.avenue}
-                </span>
-              </div>
+              )}
             </div>
 
-            {/* TOP-RIGHT: Cash, Wanted Stars & Compact Tactical Buttons */}
-            <div className="flex flex-col items-end gap-1.5 min-w-0">
-              <div className="font-gta-display italic font-extrabold text-2xl sm:text-3xl tracking-wide text-[#4ade80] gta-text-shadow leading-none">
+            <div className="mt-0.5 flex flex-col leading-none">
+              <span className="hud-sector-text font-gta-display italic font-extrabold tracking-wide text-white uppercase gta-text-shadow truncate max-w-[140px]">
+                {hud.inInterior && hud.interiorName ? hud.interiorName : hud.sector}
+              </span>
+              <span className="hud-ave-text font-gta-hud font-bold tracking-widest text-amber-300 uppercase gta-text-shadow truncate max-w-[140px]">
+                {hud.inInterior && hud.interiorName === 'ESTADIO ATANASIO'
+                  ? `GOLES: ${hud.soccerGoals}`
+                  : hud.avenue}
+              </span>
+            </div>
+          </div>
+
+          {/* TOP-RIGHT: Cash, Wanted Stars & Clean Single Utility Row */}
+          <div className="fixed top-2 right-2.5 sm:top-3 sm:right-3 flex flex-col items-end gap-1 z-20">
+            <div className="hud-top-stats">
+              <div className="hud-cash-text font-gta-display italic font-extrabold tracking-wide text-[#4ade80] gta-text-shadow leading-none">
                 ${hud.cash.toLocaleString('es-CO')}
               </div>
 
-              <div className="flex items-center gap-0.5 sm:gap-1">
+              <div className="flex items-center gap-0.5">
                 {[1, 2, 3, 4, 5].map((n) => {
                   const active = n <= hud.wantedStars;
                   return (
@@ -307,87 +361,86 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                   );
                 })}
               </div>
+            </div>
 
-              {/* Compact Utility Icons */}
-              <div className="pointer-events-auto flex flex-wrap justify-end items-center gap-1 mt-0.5">
-                <button
-                  onClick={() => {
-                    setMapOpen(false);
-                    setMissionsOpen(true);
-                  }}
-                  title="Misiones (N)"
-                  className={`gta-btn flex h-8 sm:h-9 items-center gap-1 px-2 rounded-sm font-gta-hud text-[10px] font-bold tracking-wider uppercase ${
-                    hud.activeMission
-                      ? 'border-amber-400 bg-amber-500/20 text-amber-300'
-                      : 'text-amber-200'
-                  }`}
-                >
-                  <Target className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  <span>MISIONES</span>
-                </button>
-                <button
-                  onClick={onTimeCycle}
-                  title="Cambiar hora (T)"
-                  className="gta-btn flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-sm text-amber-300"
-                >
-                  <TimeIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                </button>
-                <button
-                  onClick={onRadioToggle}
-                  title="Radio colombiana (B)"
-                  className={`gta-btn flex h-8 sm:h-9 items-center gap-1 px-2 rounded-sm text-[10px] font-gta-hud font-bold tracking-wider ${
-                    hud.radioOn ? 'border-amber-400 text-amber-300' : 'text-white/80'
-                  }`}
-                >
-                  <Radio className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  <span className="hidden sm:inline">{hud.radioOn ? hud.radioStation : 'RADIO'}</span>
-                </button>
-                <button
-                  onClick={onMuteToggle}
-                  title="Sonido"
-                  className="gta-btn flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-sm text-white/90"
-                >
-                  {hud.soundMuted ? (
-                    <VolumeX className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-red-400" />
-                  ) : (
-                    <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  )}
-                </button>
-                {hud.inVehicle && (
-                  <button
-                    onClick={onResetCar}
-                    title="Reparar / Enderezar (R)"
-                    className="gta-btn flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-sm text-white/90"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  </button>
+            <div className="pointer-events-auto flex items-center gap-1">
+              <button
+                onClick={() => {
+                  setMapOpen(false);
+                  setMissionsOpen(true);
+                }}
+                title="Misiones (N)"
+                className={`hud-util-btn gta-btn flex items-center gap-1 px-2 rounded-sm font-gta-hud text-[10px] font-bold tracking-wider uppercase ${
+                  hud.activeMission
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-300'
+                    : 'text-amber-200'
+                }`}
+              >
+                <Target className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">MISIONES</span>
+              </button>
+              <button
+                onClick={onTimeCycle}
+                title="Cambiar hora (T)"
+                className="hud-util-btn gta-btn flex items-center justify-center rounded-sm text-amber-300"
+              >
+                <TimeIcon className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={onRadioToggle}
+                title="Radio colombiana (B)"
+                className={`hud-util-btn gta-btn flex items-center gap-1 px-1.5 rounded-sm text-[10px] font-gta-hud font-bold tracking-wider ${
+                  hud.radioOn ? 'border-amber-400 text-amber-300' : 'text-white/80'
+                }`}
+              >
+                <Radio className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">{hud.radioOn ? hud.radioStation : 'RADIO'}</span>
+              </button>
+              <button
+                onClick={onMuteToggle}
+                title="Sonido"
+                className="hud-util-btn gta-btn flex items-center justify-center rounded-sm text-white/90"
+              >
+                {hud.soundMuted ? (
+                  <VolumeX className="h-3.5 w-3.5 text-red-400" />
+                ) : (
+                  <Volume2 className="h-3.5 w-3.5" />
                 )}
+              </button>
+              {hud.inVehicle && (
                 <button
-                  onClick={() => {
-                    setMissionsOpen(false);
-                    setMapOpen(true);
-                  }}
-                  title="Mapa Valle de Aburrá (M)"
-                  className="gta-btn flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-sm text-sky-300"
+                  onClick={onResetCar}
+                  title="Reparar / Enderezar (R)"
+                  className="hud-util-btn gta-btn flex items-center justify-center rounded-sm text-white/90"
                 >
-                  <MapIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                  <RotateCcw className="h-3.5 w-3.5" />
                 </button>
-              </div>
+              )}
+              <button
+                onClick={() => {
+                  setMissionsOpen(false);
+                  setMapOpen(true);
+                }}
+                title="Mapa Valle de Aburrá (M)"
+                className="hud-util-btn gta-btn flex items-center justify-center rounded-sm text-sky-300"
+              >
+                <MapIcon className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
 
-          {/* Active Mission Strip (right below top bar, compact & unobstructed) */}
+          {/* Active Mission Strip */}
           {hud.activeMission && (
-            <div className="pointer-events-auto fixed top-[128px] sm:top-[156px] left-2.5 right-2.5 sm:left-3.5 sm:right-auto sm:w-[320px] flex items-center justify-between gap-2 bg-[#0b0f17]/92 border-l-4 border-amber-400 px-2.5 py-1.5 shadow-lg">
+            <div className="hud-mission-strip pointer-events-auto fixed flex items-center justify-between gap-2 bg-[#0b0f17]/92 border-l-4 border-amber-400 px-2.5 py-1 shadow-lg z-20">
               <div className="flex flex-col min-w-0">
-                <span className="font-gta-display italic font-bold text-sm sm:text-base leading-none text-amber-300 uppercase truncate">
+                <span className="font-gta-display italic font-bold text-sm leading-none text-amber-300 uppercase truncate">
                   {hud.activeMission.title}
                 </span>
-                <span className="font-gta-hud text-[10px] font-semibold text-white/90 truncate mt-0.5">
+                <span className="font-gta-hud text-[9px] font-semibold text-white/90 truncate mt-0.5">
                   {hud.activeMission.objective}
                 </span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <div className="flex flex-col items-end leading-none font-gta-hud text-[10px] font-bold">
                   {hud.activeMission.distanceM > 0 && (
                     <span className="text-sky-300">{Math.round(hud.activeMission.distanceM)}m</span>
@@ -416,19 +469,35 @@ export const GtaHud: React.FC<GtaHudProps> = ({
             </div>
           )}
 
+          {/* LIVE ARREST PROGRESS BAR (When on-foot Policía Nacional catches up!) */}
+          {hud.arrestProgress > 0 && (
+            <div className="pointer-events-none fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1 bg-[#090d16]/94 border-2 border-red-500 px-4 py-1.5 shadow-2xl min-w-[200px]">
+              <div className="flex items-center gap-1.5 font-gta-display italic font-extrabold text-sm tracking-wider text-red-400 uppercase">
+                <ShieldAlert className="h-4 w-4 text-sky-400" />
+                <span>¡TE ESTÁN ARRESTANDO!</span>
+              </div>
+              <div className="h-2 w-full bg-white/15 overflow-hidden border border-black">
+                <div
+                  className="h-full bg-gradient-to-r from-sky-500 to-red-500 transition-all duration-75"
+                  style={{ width: `${Math.min(100, hud.arrestProgress)}%` }}
+                />
+              </div>
+            </div>
+          )}
+
           {/* Center-Top Toast Notification */}
-          {hud.toast && (
-            <div className="pointer-events-none fixed top-[178px] sm:top-16 left-1/2 -translate-x-1/2 max-w-[92vw] bg-[#0d1118]/94 border-y-2 border-amber-400 px-4 py-1.5 font-gta-display italic font-bold text-base sm:text-lg tracking-wider text-white uppercase shadow-xl text-center">
+          {hud.toast && hud.arrestProgress <= 0 && (
+            <div className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 max-w-[90vw] bg-[#0d1118]/94 border-y-2 border-amber-400 px-4 py-1 font-gta-display italic font-bold text-base sm:text-lg tracking-wider text-white uppercase shadow-xl text-center z-30">
               {hud.toast}
             </div>
           )}
 
-          {/* Interactive Interior Action Prompt (Tienda, Café, Banco, Apartamento) */}
+          {/* Interactive Interior Action Prompt */}
           {hud.interiorActionLabel && (
-            <div className="pointer-events-auto fixed bottom-[210px] sm:bottom-[190px] left-1/2 -translate-x-1/2 z-30">
+            <div className="pointer-events-auto fixed bottom-[100px] sm:bottom-[175px] left-1/2 -translate-x-1/2 z-30">
               <button
                 onClick={onInteriorInteract}
-                className="gta-btn gta-btn-amber gta-clip-slant px-6 py-2.5 font-gta-display italic font-extrabold text-lg sm:text-xl tracking-wider uppercase shadow-2xl whitespace-nowrap"
+                className="gta-btn gta-btn-amber gta-clip-slant px-5 py-2 font-gta-display italic font-extrabold text-base sm:text-lg tracking-wider uppercase shadow-2xl whitespace-nowrap"
               >
                 {hud.interiorActionLabel}
               </button>
@@ -436,12 +505,12 @@ export const GtaHud: React.FC<GtaHudProps> = ({
           )}
 
           {/* BOTTOM-LEFT: Steering Arrows (Vehicles) OR Tactical Joystick (On Foot) */}
-          <div className="fixed bottom-3 left-2.5 sm:bottom-4 sm:left-4 z-20">
+          <div className="fixed bottom-2.5 left-2.5 sm:bottom-3.5 sm:left-3.5 z-20">
             {hud.inVehicle ? (
-              <div className="pointer-events-auto flex items-end gap-2 pb-1">
+              <div className="pointer-events-auto flex items-end gap-2">
                 <button
                   aria-label="Izquierda"
-                  className={`gta-btn gta-clip-slant flex h-[58px] w-[58px] sm:h-[64px] sm:w-[66px] items-center justify-center text-white ${
+                  className={`hud-steer-btn gta-btn gta-clip-slant flex items-center justify-center text-white ${
                     pressedMap.left ? 'is-pressed border-amber-400 text-amber-300' : ''
                   }`}
                   {...bindHold('left')}
@@ -450,7 +519,7 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                 </button>
                 <button
                   aria-label="Derecha"
-                  className={`gta-btn gta-clip-slant flex h-[58px] w-[58px] sm:h-[64px] sm:w-[66px] items-center justify-center text-white ${
+                  className={`hud-steer-btn gta-btn gta-clip-slant flex items-center justify-center text-white ${
                     pressedMap.right ? 'is-pressed border-amber-400 text-amber-300' : ''
                   }`}
                   {...bindHold('right')}
@@ -461,7 +530,7 @@ export const GtaHud: React.FC<GtaHudProps> = ({
             ) : (
               <div
                 ref={joyBaseRef}
-                className="pointer-events-auto relative h-[98px] w-[98px] sm:h-[114px] sm:w-[114px] rounded-full bg-[#0d1118]/72 border-2 border-white/30 shadow-[0_6px_16px_rgba(0,0,0,0.65)] touch-none"
+                className="hud-joy pointer-events-auto relative rounded-full bg-[#0d1118]/72 border-2 border-white/30 shadow-[0_6px_16px_rgba(0,0,0,0.65)] touch-none"
                 onPointerDown={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
@@ -484,87 +553,29 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                   onJoy(0, 0, false);
                 }}
               >
-                <div className="absolute inset-5 rounded-full border border-dashed border-white/25" />
-                <div className="absolute top-1.5 left-1/2 -translate-x-1/2 h-2 w-0.5 bg-white/40" />
-                <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 h-2 w-0.5 bg-white/40" />
-                <div className="absolute left-1.5 top-1/2 -translate-y-1/2 w-2 h-0.5 bg-white/40" />
-                <div className="absolute right-1.5 top-1/2 -translate-y-1/2 w-2 h-0.5 bg-white/40" />
+                <div className="absolute inset-4 rounded-full border border-dashed border-white/25" />
                 <div
                   ref={joyKnobRef}
-                  className="pointer-events-none absolute left-1/2 top-1/2 -ml-6 -mt-6 h-12 w-12 rounded-full border-2 border-amber-300/80 bg-gradient-to-b from-slate-200 to-slate-500 shadow-[0_4px_10px_rgba(0,0,0,0.65)]"
+                  className="pointer-events-none absolute left-1/2 top-1/2 -ml-5 -mt-5 h-10 w-10 rounded-full border-2 border-amber-300/80 bg-gradient-to-b from-slate-200 to-slate-500 shadow-[0_4px_10px_rgba(0,0,0,0.65)]"
                 />
               </div>
             )}
           </div>
 
-          {/* BOTTOM-RIGHT: Compact Telemetry + Vehicle/Combat Controls */}
-          <div className="fixed bottom-3 right-2.5 sm:bottom-4 sm:right-4 z-20 flex flex-col items-end gap-2">
-            {/* Compact Speedometer / Altimeter */}
-            {hud.inVehicle && (
-              <div className="flex flex-col items-end pointer-events-none">
-                <div className="flex items-end gap-1.5 sm:gap-2">
-                  {isCar && (
-                    <div className="mb-1 bg-[#facc15] text-[#090b10] px-1.5 py-0.5 border border-[#090b10] font-gta-display font-extrabold text-[10px] sm:text-[11px] leading-none tracking-wide shadow">
-                      {hud.vehiclePlate}
-                    </div>
-                  )}
-                  {isAir && (
-                    <div className="mb-1 bg-[#0c4a6e]/95 border border-sky-300/60 px-1.5 py-0.5 font-gta-hud font-bold text-[11px] text-sky-200 leading-none">
-                      ALT {Math.max(0, Math.round(hud.altitudeM))}m
-                    </div>
-                  )}
-                  {isBoat && (
-                    <div className="mb-1 bg-[#0c4a6e]/95 border border-sky-300/60 px-1.5 py-0.5 font-gta-hud font-bold text-[10px] text-sky-200 leading-none uppercase">
-                      LANCHA
-                    </div>
-                  )}
-                  {isCar && (
-                    <div className="mb-1 bg-[#090b10]/90 border border-white/30 px-1.5 py-0.5 font-gta-hud font-bold text-xs text-amber-400 leading-none">
-                      {hud.gear}
-                    </div>
-                  )}
-                  <div className="flex items-baseline gap-1">
-                    <span className="font-gta-display italic font-extrabold text-4xl sm:text-5xl leading-[0.84] text-white gta-text-shadow">
-                      {Math.round(hud.speedKmh)}
-                    </span>
-                    <span className="font-gta-hud text-[9px] sm:text-[10px] font-bold tracking-widest text-white/85 gta-text-shadow">
-                      KM/H
-                    </span>
-                  </div>
-                </div>
-                {isCar && (
-                  <div className="mt-1 flex gap-[2px] w-32 sm:w-40">
-                    {Array.from({ length: 12 }).map((_, idx) => {
-                      const thresh = (idx + 1) / 12;
-                      const lit = hud.rpmRatio >= thresh * 0.92;
-                      const color =
-                        idx >= 9 ? 'bg-red-500' : idx >= 6 ? 'bg-amber-400' : 'bg-emerald-400';
-                      return (
-                        <div
-                          key={idx}
-                          className={`h-1.5 flex-1 skew-x-[-18deg] ${
-                            lit ? color : 'bg-black/55 border border-white/15'
-                          }`}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Utility Action Row (Horn, Handbrake, Camera, Enter/Exit/Fly/Boat) */}
-            <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+          {/* BOTTOM-RIGHT: Action Row + Speedometer + Pedals/Combat (height-aware: zero overlap!) */}
+          <div className="hud-right-dock fixed bottom-2.5 right-2.5 sm:bottom-3.5 sm:right-3.5 z-20">
+            {/* Utility Action Row (Horn, Handbrake, Camera, Primary Action) */}
+            <div className="pointer-events-auto flex items-center gap-1.5">
               {(!hud.inVehicle || isCar || isBoat) && (
                 <button
                   onClick={onHorn}
                   title="Bocina (H)"
                   aria-label="Bocina"
-                  className="gta-btn flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-sm text-white/90"
+                  className="hud-action-btn gta-btn flex w-10 items-center justify-center rounded-sm text-white/90"
                 >
                   <svg
                     viewBox="0 0 24 24"
-                    className="h-4 w-4 sm:h-5 sm:w-5"
+                    className="h-4 w-4"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="2.2"
@@ -579,7 +590,7 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                 <button
                   title="Freno de mano / Derrape (Espacio)"
                   aria-label="Freno de mano"
-                  className={`gta-btn flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-sm font-gta-hud font-bold text-xs sm:text-sm text-red-400 ${
+                  className={`hud-action-btn gta-btn flex w-10 items-center justify-center rounded-sm font-gta-hud font-bold text-xs text-red-400 ${
                     pressedMap.hand ? 'is-pressed border-red-400 bg-red-900/70 text-white' : ''
                   }`}
                   {...bindHold('hand')}
@@ -592,15 +603,15 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                 onClick={onCamera}
                 title="Cambiar cámara (C)"
                 aria-label="Cámara"
-                className="gta-btn flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-sm text-sky-300"
+                className="hud-action-btn gta-btn flex w-10 items-center justify-center rounded-sm text-sky-300"
               >
-                <Camera className="h-4 w-4 sm:h-5 sm:w-5" />
+                <Camera className="h-4 w-4" />
               </button>
 
               <button
                 onClick={onEnterExit}
                 title="Entrar / Salir / Robar (F)"
-                className={`gta-btn gta-clip-slant flex h-10 sm:h-11 items-center gap-1.5 px-3 sm:px-4 font-gta-display italic font-extrabold text-sm sm:text-base tracking-wider uppercase ${
+                className={`hud-action-btn gta-btn gta-clip-slant flex items-center gap-1.5 px-3 font-gta-display italic font-extrabold text-sm sm:text-base tracking-wider uppercase ${
                   hud.actionHighlight ? 'gta-btn-amber' : 'text-amber-300 border-amber-400/70'
                 }`}
               >
@@ -609,63 +620,66 @@ export const GtaHud: React.FC<GtaHudProps> = ({
               </button>
             </div>
 
-            {/* Bottom Controls Cluster: Air / Land-Water / On-Foot */}
+            {/* Speedometer + Main Drive / Flight / Combat Controls */}
             {hud.inVehicle ? (
-              <div className="pointer-events-auto flex items-end gap-2">
-                {isAir && (
-                  <div className="flex flex-col gap-1.5 mr-0.5">
-                    <button
-                      aria-label="Subir altitud"
-                      className={`gta-btn flex h-[40px] w-[58px] sm:h-[44px] sm:w-[66px] items-center justify-center gap-0.5 rounded-sm text-sky-300 ${
-                        pressedMap.altUp ? 'is-pressed border-sky-400 bg-sky-900/70 text-white' : ''
-                      }`}
-                      {...bindHold('altUp')}
-                    >
-                      <ChevronUp className="h-4 w-4 stroke-[2.8]" />
-                      <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
-                        SUBIR
-                      </span>
-                    </button>
-                    <button
-                      aria-label="Bajar altitud"
-                      className={`gta-btn flex h-[40px] w-[58px] sm:h-[44px] sm:w-[66px] items-center justify-center gap-0.5 rounded-sm text-amber-300 ${
-                        pressedMap.altDown ? 'is-pressed border-amber-400 bg-amber-900/70 text-white' : ''
-                      }`}
-                      {...bindHold('altDown')}
-                    >
-                      <ChevronDown className="h-4 w-4 stroke-[2.8]" />
-                      <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
-                        BAJAR
-                      </span>
-                    </button>
-                  </div>
-                )}
+              <div className="hud-drive-row">
+                {speedBlock}
+                <div className="pointer-events-auto flex items-end gap-2">
+                  {isAir && (
+                    <div className="flex flex-col gap-1">
+                      <button
+                        aria-label="Subir altitud"
+                        className={`gta-btn flex h-[32px] w-[58px] items-center justify-center gap-0.5 rounded-sm text-sky-300 ${
+                          pressedMap.altUp ? 'is-pressed border-sky-400 bg-sky-900/70 text-white' : ''
+                        }`}
+                        {...bindHold('altUp')}
+                      >
+                        <ChevronUp className="h-4 w-4 stroke-[2.8]" />
+                        <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
+                          SUBIR
+                        </span>
+                      </button>
+                      <button
+                        aria-label="Bajar altitud"
+                        className={`gta-btn flex h-[32px] w-[58px] items-center justify-center gap-0.5 rounded-sm text-amber-300 ${
+                          pressedMap.altDown ? 'is-pressed border-amber-400 bg-amber-900/70 text-white' : ''
+                        }`}
+                        {...bindHold('altDown')}
+                      >
+                        <ChevronDown className="h-4 w-4 stroke-[2.8]" />
+                        <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
+                          BAJAR
+                        </span>
+                      </button>
+                    </div>
+                  )}
 
-                <button
-                  aria-label="Freno o Reversa"
-                  className={`gta-btn gta-btn-brake gta-clip-pedal flex h-[62px] w-[58px] sm:h-[72px] sm:w-[68px] flex-col items-center justify-center gap-1 text-red-300 ${
-                    pressedMap.brake ? 'is-pressed text-white' : ''
-                  }`}
-                  {...bindHold('brake')}
-                >
-                  <ArrowDown className="h-6 w-6 stroke-[2.6]" />
-                  <span className="font-gta-hud text-[9px] sm:text-[10px] font-bold tracking-widest uppercase">
-                    FRENO
-                  </span>
-                </button>
+                  <button
+                    aria-label="Freno o Reversa"
+                    className={`hud-pedal-brake gta-btn gta-btn-brake gta-clip-pedal flex flex-col items-center justify-center gap-0.5 text-red-300 ${
+                      pressedMap.brake ? 'is-pressed text-white' : ''
+                    }`}
+                    {...bindHold('brake')}
+                  >
+                    <ArrowDown className="h-5 w-5 stroke-[2.6]" />
+                    <span className="font-gta-hud text-[9px] font-bold tracking-widest uppercase">
+                      FRENO
+                    </span>
+                  </button>
 
-                <button
-                  aria-label="Acelerar"
-                  className={`gta-btn gta-btn-gas gta-clip-pedal flex h-[80px] w-[66px] sm:h-[90px] sm:w-[80px] flex-col items-center justify-center gap-1 text-emerald-300 ${
-                    pressedMap.gas ? 'is-pressed text-white' : ''
-                  }`}
-                  {...bindHold('gas')}
-                >
-                  <ArrowUp className="h-7 w-7 stroke-[2.8]" />
-                  <span className="font-gta-hud text-[10px] sm:text-[11px] font-bold tracking-widest uppercase">
-                    GAS
-                  </span>
-                </button>
+                  <button
+                    aria-label="Acelerar"
+                    className={`hud-pedal-gas gta-btn gta-btn-gas gta-clip-pedal flex flex-col items-center justify-center gap-0.5 text-emerald-300 ${
+                      pressedMap.gas ? 'is-pressed text-white' : ''
+                    }`}
+                    {...bindHold('gas')}
+                  >
+                    <ArrowUp className="h-6 w-6 stroke-[2.8]" />
+                    <span className="font-gta-hud text-[10px] font-bold tracking-widest uppercase">
+                      GAS
+                    </span>
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="pointer-events-auto flex items-end gap-2">
@@ -676,34 +690,34 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                     e.stopPropagation();
                     onPunch();
                   }}
-                  className="gta-btn gta-clip-slant flex h-[68px] w-[72px] sm:h-[74px] sm:w-[80px] flex-col items-center justify-center gap-1 border-red-400/80 bg-[#7f1d1d]/85 text-red-200 active:bg-red-600 active:text-white"
+                  className="gta-btn gta-clip-slant flex h-[60px] w-[68px] sm:h-[70px] sm:w-[78px] flex-col items-center justify-center gap-0.5 border-red-400/80 bg-[#7f1d1d]/85 text-red-200 active:bg-red-600 active:text-white"
                 >
-                  <Hand className="h-6 w-6 stroke-[2.4]" />
-                  <span className="font-gta-hud text-[9px] sm:text-[10px] font-bold tracking-wider uppercase">
+                  <Hand className="h-5 w-5 sm:h-6 sm:w-6 stroke-[2.4]" />
+                  <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
                     GOLPEAR
                   </span>
                 </button>
                 <button
                   aria-label="Correr"
-                  className={`gta-btn gta-clip-slant flex h-[58px] w-[60px] sm:h-[64px] sm:w-[68px] flex-col items-center justify-center gap-1 text-amber-300 ${
+                  className={`gta-btn gta-clip-slant flex h-[54px] w-[58px] sm:h-[64px] sm:w-[66px] flex-col items-center justify-center gap-0.5 text-amber-300 ${
                     pressedMap.sprint ? 'is-pressed border-amber-400 text-white' : ''
                   }`}
                   {...bindHold('sprint')}
                 >
-                  <Footprints className="h-5 w-5 sm:h-6 sm:w-6 stroke-[2.2]" />
-                  <span className="font-gta-hud text-[9px] sm:text-[10px] font-bold tracking-wider uppercase">
+                  <Footprints className="h-5 w-5 stroke-[2.2]" />
+                  <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
                     CORRER
                   </span>
                 </button>
                 <button
                   aria-label="Saltar"
-                  className={`gta-btn gta-clip-slant flex h-[64px] w-[64px] sm:h-[68px] sm:w-[74px] flex-col items-center justify-center gap-1 text-white ${
+                  className={`gta-btn gta-clip-slant flex h-[58px] w-[60px] sm:h-[68px] sm:w-[72px] flex-col items-center justify-center gap-0.5 text-white ${
                     pressedMap.jump ? 'is-pressed border-sky-400 text-sky-200' : ''
                   }`}
                   {...bindHold('jump')}
                 >
-                  <ArrowUp className="h-6 w-6 sm:h-7 sm:w-7 stroke-[2.6]" />
-                  <span className="font-gta-hud text-[9px] sm:text-[10px] font-bold tracking-wider uppercase">
+                  <ArrowUp className="h-6 w-6 stroke-[2.6]" />
+                  <span className="font-gta-hud text-[9px] font-bold tracking-wider uppercase">
                     SALTAR
                   </span>
                 </button>
@@ -713,13 +727,13 @@ export const GtaHud: React.FC<GtaHudProps> = ({
         </>
       )}
 
-      {/* GTA MISSIONS DRAWER / MODAL */}
+      {/* GTA MISSIONS MODAL */}
       {missionsOpen && (
-        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/82 p-3 sm:p-4">
-          <div className="flex w-full max-w-lg max-h-[86dvh] flex-col overflow-hidden border-2 border-amber-400/80 bg-[#12161f] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/15 bg-[#0b0e14] px-4 py-3">
+        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/82 p-3">
+          <div className="flex w-full max-w-lg max-h-[88dvh] flex-col overflow-hidden border-2 border-amber-400/80 bg-[#12161f] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/15 bg-[#0b0e14] px-4 py-2.5">
               <div>
-                <h2 className="font-gta-display italic font-extrabold text-2xl tracking-wider text-amber-400 uppercase leading-none">
+                <h2 className="font-gta-display italic font-extrabold text-xl tracking-wider text-amber-400 uppercase leading-none">
                   MISIONES · MEDELLÍN
                 </h2>
                 <p className="font-gta-hud text-[10px] text-white/80 tracking-wider uppercase mt-0.5">
@@ -728,9 +742,9 @@ export const GtaHud: React.FC<GtaHudProps> = ({
               </div>
               <button
                 onClick={() => setMissionsOpen(false)}
-                className="gta-btn flex h-9 w-9 items-center justify-center rounded-sm text-white"
+                className="gta-btn flex h-8 w-8 items-center justify-center rounded-sm text-white"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
@@ -741,7 +755,7 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                 return (
                   <div
                     key={m.id}
-                    className={`flex flex-col gap-2 border p-3 ${
+                    className={`flex flex-col gap-1.5 border p-2.5 ${
                       isActive
                         ? 'border-amber-400 bg-amber-500/12'
                         : isDone
@@ -752,16 +766,16 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-gta-display italic font-bold text-lg text-white uppercase leading-tight">
+                          <span className="font-gta-display italic font-bold text-base text-white uppercase leading-tight">
                             {m.title}
                           </span>
                           {isDone && <Check className="h-4 w-4 text-emerald-400 shrink-0" />}
                         </div>
-                        <p className="font-gta-hud text-[11px] text-white/75 leading-snug mt-0.5">
+                        <p className="font-gta-hud text-[10px] text-white/75 leading-snug mt-0.5">
                           {m.description}
                         </p>
                       </div>
-                      <span className="font-gta-display italic font-extrabold text-lg text-[#4ade80] shrink-0">
+                      <span className="font-gta-display italic font-extrabold text-base text-[#4ade80] shrink-0">
                         +${m.reward.toLocaleString('es-CO')}
                       </span>
                     </div>
@@ -772,7 +786,7 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                             onCancelMission();
                             setMissionsOpen(false);
                           }}
-                          className="gta-btn px-4 py-1.5 font-gta-hud text-[11px] font-bold tracking-wider uppercase text-red-300 border-red-400/70"
+                          className="gta-btn px-4 py-1 font-gta-hud text-[10px] font-bold tracking-wider uppercase text-red-300 border-red-400/70"
                         >
                           CANCELAR
                         </button>
@@ -782,7 +796,7 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                             onStartMission(m.id);
                             setMissionsOpen(false);
                           }}
-                          className="gta-btn gta-btn-amber gta-clip-slant px-5 py-1.5 font-gta-display italic font-extrabold text-base tracking-wider uppercase"
+                          className="gta-btn gta-btn-amber gta-clip-slant px-4 py-1 font-gta-display italic font-extrabold text-sm tracking-wider uppercase"
                         >
                           {isDone ? 'REPETIR' : 'INICIAR'}
                         </button>
@@ -798,14 +812,14 @@ export const GtaHud: React.FC<GtaHudProps> = ({
 
       {/* Full-Screen GTA Valle de Aburrá Map & Fast Travel */}
       {mapOpen && (
-        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/82 p-3 sm:p-4">
+        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/82 p-3">
           <div className="flex w-full max-w-4xl max-h-[90dvh] flex-col overflow-hidden border-2 border-amber-400/70 bg-[#12161f] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/15 bg-[#0b0e14] px-4 py-3">
+            <div className="flex items-center justify-between border-b border-white/15 bg-[#0b0e14] px-4 py-2.5">
               <div>
-                <h2 className="font-gta-display italic font-extrabold text-xl sm:text-2xl tracking-wider text-white uppercase leading-none">
+                <h2 className="font-gta-display italic font-extrabold text-lg sm:text-2xl tracking-wider text-white uppercase leading-none">
                   VALLE DE ABURRÁ · MEDELLÍN
                 </h2>
-                <p className="font-gta-hud text-[10px] sm:text-[11px] text-amber-300 tracking-wider uppercase mt-0.5">
+                <p className="font-gta-hud text-[10px] text-amber-300 tracking-wider uppercase mt-0.5">
                   Toca un punto para viajar rápido
                 </p>
               </div>
@@ -815,22 +829,21 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                     setMapOpen(false);
                     setMissionsOpen(true);
                   }}
-                  className="gta-btn px-3 py-1.5 font-gta-hud text-[10px] font-bold tracking-wider uppercase text-amber-300 border-amber-400/60"
+                  className="gta-btn px-2.5 py-1 font-gta-hud text-[10px] font-bold tracking-wider uppercase text-amber-300 border-amber-400/60"
                 >
                   MISIONES
                 </button>
                 <button
                   onClick={() => setMapOpen(false)}
-                  className="gta-btn flex h-9 w-9 items-center justify-center rounded-sm text-white"
+                  className="gta-btn flex h-8 w-8 items-center justify-center rounded-sm text-white"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-[1fr_250px] overflow-hidden">
-              {/* Tactical Vector Map */}
-              <div className="relative h-[260px] sm:h-[340px] md:h-[430px] bg-[#1a222d] overflow-hidden">
+              <div className="relative h-[240px] sm:h-[320px] md:h-[430px] bg-[#1a222d] overflow-hidden">
                 <svg viewBox="-2600 -2600 5200 5200" className="h-full w-full">
                   <rect x="-5200" y="-5200" width="10400" height="10400" fill="#1b2620" />
                   <rect x="-5000" y="-5000" width="10000" height="10000" fill="#232a35" />
@@ -903,8 +916,7 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                 </svg>
               </div>
 
-              {/* Barrio & Special Vehicle List */}
-              <div className="flex flex-col gap-1.5 border-t md:border-t-0 md:border-l border-white/15 bg-[#0d1118] p-3 overflow-y-auto max-h-[240px] md:max-h-[430px]">
+              <div className="flex flex-col gap-1.5 border-t md:border-t-0 md:border-l border-white/15 bg-[#0d1118] p-2.5 overflow-y-auto max-h-[220px] md:max-h-[430px]">
                 {FAST_TRAVEL_SPOTS.map((sp) => (
                   <button
                     key={sp.id}
@@ -912,12 +924,12 @@ export const GtaHud: React.FC<GtaHudProps> = ({
                       onFastTravel(sp.x, sp.z, sp.angle, sp.name);
                       setMapOpen(false);
                     }}
-                    className="gta-btn flex flex-col items-start px-3 py-2 text-left rounded-sm hover:border-amber-400"
+                    className="gta-btn flex flex-col items-start px-3 py-1.5 text-left rounded-sm hover:border-amber-400"
                   >
-                    <span className="font-gta-display italic font-bold text-lg text-white leading-tight uppercase">
+                    <span className="font-gta-display italic font-bold text-base text-white leading-tight uppercase">
                       {sp.name}
                     </span>
-                    <span className="font-gta-hud text-[10px] text-amber-300/90 uppercase tracking-wider">
+                    <span className="font-gta-hud text-[9px] text-amber-300/90 uppercase tracking-wider">
                       {sp.subtitle}
                     </span>
                   </button>

@@ -49,6 +49,8 @@ export interface TextureBundle {
   storefronts: THREE.CanvasTexture[];
   grass: THREE.CanvasTexture;
   water: THREE.CanvasTexture;
+  teakWood: THREE.CanvasTexture;
+  concretePlaza: THREE.CanvasTexture;
   billboards: THREE.CanvasTexture[];
   stopSign: THREE.CanvasTexture;
   speedSign: THREE.CanvasTexture;
@@ -304,34 +306,64 @@ export function createTextureBundle(maxAnisotropy: number): TextureBundle {
     const cw = 512 / cols;
     for (let r = 0; r < rows; r++) {
       const y = r * rh;
-      ctx.fillStyle = '#d6cfc4';
-      ctx.fillRect(0, y, 512, 9);
+      // Subtle floor slab shadow & ledge
+      ctx.fillStyle = '#c5beb4';
+      ctx.fillRect(0, y, 512, 8);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, y + 8, 512, 4);
       bctx.fillStyle = '#f0f0f0';
-      bctx.fillRect(0, y, 512, 9);
+      bctx.fillRect(0, y, 512, 8);
       for (let col = 0; col < cols; col++) {
         const x = col * cw;
-        const lit = rnd() > 0.68;
-        // Recessed window/balcony shadow
-        ctx.fillStyle = lit ? '#fef08a' : '#1b2432';
+        const lit = rnd() > 0.84;
+        const winGrad = ctx.createLinearGradient(0, y + 14, 0, y + rh - 10);
+        winGrad.addColorStop(0, '#1e3044');
+        winGrad.addColorStop(0.55, '#2b4159');
+        winGrad.addColorStop(1, '#121d2b');
+        ctx.fillStyle = winGrad;
         ctx.fillRect(x + 14, y + 14, cw - 28, rh - 22);
-        if (lit) {
-          ectx.fillStyle = rnd() > 0.5 ? '#f59e0b' : '#fde68a';
-          ectx.fillRect(x + 16, y + 16, cw - 32, rh - 26);
-        } else {
-          // subtle sky tint reflection
-          ctx.fillStyle = 'rgba(125,180,220,0.22)';
-          ctx.fillRect(x + 14, y + 14, cw - 28, 12);
+        // Subtle curtain / interior depth
+        if (rnd() > 0.45) {
+          ctx.fillStyle = 'rgba(210,205,195,0.16)';
+          ctx.fillRect(x + 16, y + 16, (cw - 32) * 0.42, rh - 26);
         }
-        // Aluminum frame & balcony railing
-        ctx.strokeStyle = '#e5e7eb';
-        ctx.lineWidth = 3;
+        // Only put warm emissive in emissiveMap (for night!) so daylight stays realistic
+        if (lit) {
+          ectx.fillStyle = rnd() > 0.5 ? '#d97706' : '#f5c76b';
+          ectx.fillRect(x + 16, y + 16, cw - 32, rh - 26);
+        }
+        // Recessed diagonal sky reflection
+        ctx.fillStyle = 'rgba(186,216,242,0.18)';
+        ctx.beginPath();
+        ctx.moveTo(x + 14, y + 14);
+        ctx.lineTo(x + 54, y + 14);
+        ctx.lineTo(x + 28, y + rh - 8);
+        ctx.lineTo(x + 14, y + rh - 8);
+        ctx.closePath();
+        ctx.fill();
+        // Dark aluminum mullion + balcony glass railing
+        ctx.strokeStyle = '#3f4752';
+        ctx.lineWidth = 2.5;
         ctx.strokeRect(x + 14, y + 14, cw - 28, rh - 22);
-        ctx.fillStyle = '#c4bbb0';
-        ctx.fillRect(x + 10, y + rh - 18, cw - 20, 11);
+        ctx.beginPath();
+        ctx.moveTo(x + cw / 2, y + 14);
+        ctx.lineTo(x + cw / 2, y + rh - 8);
+        ctx.stroke();
+        ctx.fillStyle = '#aba398';
+        ctx.fillRect(x + 10, y + rh - 18, cw - 20, 10);
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.fillRect(x + 10, y + rh - 8, cw - 20, 4);
         bctx.fillStyle = '#303030';
         bctx.fillRect(x + 14, y + 14, cw - 28, rh - 22);
       }
     }
+
+    // Subtle ground-level ambient occlusion dirt gradient
+    const ao = ctx.createLinearGradient(0, 420, 0, 512);
+    ao.addColorStop(0, 'rgba(0,0,0,0)');
+    ao.addColorStop(1, 'rgba(0,0,0,0.28)');
+    ctx.fillStyle = ao;
+    ctx.fillRect(0, 420, 512, 92);
 
     return {
       map: track(setupTex(c, true, maxAnisotropy)),
@@ -341,14 +373,19 @@ export function createTextureBundle(maxAnisotropy: number): TextureBundle {
   };
   const brickFacade = buildBrickFacade();
 
-  // --- Mid-rise Stucco Facade ---
+  // --- Mid-rise Stucco Facade (Muted warm architectural concrete) ---
   const buildMidFacade = () => {
     const rnd = seededRand(505);
     const { c, ctx } = makeCanvas(512, 512);
     const { c: ec, ctx: ectx } = makeCanvas(512, 512);
 
-    ctx.fillStyle = '#e7dfd5';
+    ctx.fillStyle = '#d7d1c8';
     ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 6500; i++) {
+      const tone = 198 + Math.floor(rnd() * 28);
+      ctx.fillStyle = `rgba(${tone},${tone - 4},${tone - 10},0.35)`;
+      ctx.fillRect(rnd() * 512, rnd() * 512, 3, 3);
+    }
     ectx.fillStyle = '#000000';
     ectx.fillRect(0, 0, 512, 512);
 
@@ -358,21 +395,28 @@ export function createTextureBundle(maxAnisotropy: number): TextureBundle {
     const cw = 512 / cols;
     for (let r = 0; r < rows; r++) {
       const y = r * rh;
-      ctx.fillStyle = 'rgba(0,0,0,0.08)';
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
       ctx.fillRect(0, y, 512, 5);
       for (let col = 0; col < cols; col++) {
         const x = col * cw;
-        const lit = rnd() > 0.72;
-        ctx.fillStyle = lit ? '#fde68a' : '#1e293b';
+        const lit = rnd() > 0.85;
+        const wg = ctx.createLinearGradient(0, y + 14, 0, y + rh - 8);
+        wg.addColorStop(0, '#1f3347');
+        wg.addColorStop(0.5, '#344c63');
+        wg.addColorStop(1, '#182430');
+        ctx.fillStyle = wg;
         ctx.fillRect(x + 10, y + 14, cw - 20, rh - 22);
         if (lit) {
-          ectx.fillStyle = '#fbbf24';
+          ectx.fillStyle = '#eab308';
           ectx.fillRect(x + 12, y + 16, cw - 24, rh - 26);
-        } else {
-          ctx.fillStyle = 'rgba(186,230,253,0.32)';
-          ctx.fillRect(x + 12, y + 16, cw - 24, 14);
         }
-        ctx.strokeStyle = '#94a3b8';
+        // Subtle diagonal sheen
+        ctx.fillStyle = 'rgba(200,226,245,0.22)';
+        ctx.fillRect(x + 12, y + 16, cw - 24, 10);
+        // Sill & shadow
+        ctx.fillStyle = '#b4aca0';
+        ctx.fillRect(x + 8, y + rh - 10, cw - 16, 4);
+        ctx.strokeStyle = '#64748b';
         ctx.lineWidth = 2;
         ctx.strokeRect(x + 10, y + 14, cw - 20, rh - 22);
       }
@@ -384,16 +428,17 @@ export function createTextureBundle(maxAnisotropy: number): TextureBundle {
   };
   const midFacade = buildMidFacade();
 
-  // --- El Poblado Glass Curtain Tower ---
+  // --- El Poblado Glass Curtain Tower (Realistic steel/blue skyscraper) ---
   const buildGlassFacade = () => {
     const rnd = seededRand(606);
     const { c, ctx } = makeCanvas(512, 512);
     const { c: ec, ctx: ectx } = makeCanvas(512, 512);
 
     const bg = ctx.createLinearGradient(0, 0, 0, 512);
-    bg.addColorStop(0, '#0c233c');
-    bg.addColorStop(0.5, '#174368');
-    bg.addColorStop(1, '#0b1829');
+    bg.addColorStop(0, '#173652');
+    bg.addColorStop(0.35, '#2b597e');
+    bg.addColorStop(0.68, '#1b3e5e');
+    bg.addColorStop(1, '#0e2236');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, 512, 512);
     ectx.fillStyle = '#000000';
@@ -404,22 +449,34 @@ export function createTextureBundle(maxAnisotropy: number): TextureBundle {
     const rh = 512 / rows;
     const cw = 512 / cols;
     for (let r = 0; r < rows; r++) {
-      ctx.fillStyle = '#334155';
+      ctx.fillStyle = '#1e293b';
       ctx.fillRect(0, r * rh, 512, 4);
       for (let col = 0; col < cols; col++) {
-        const lit = rnd() > 0.66;
+        const lit = rnd() > 0.82;
         const x = col * cw;
         const y = r * rh;
-        if (lit) {
-          ctx.fillStyle = rnd() > 0.4 ? '#93c5fd' : '#fde68a';
-          ectx.fillStyle = rnd() > 0.4 ? '#38bdf8' : '#f59e0b';
-          ectx.fillRect(x + 3, y + 5, cw - 6, rh - 7);
-        } else {
-          ctx.fillStyle = rnd() > 0.5 ? '#1e4b73' : '#0f2d47';
-        }
+        // Subtle blue-slate curtain wall variation (no garish yellow checkerboards in daylight!)
+        const tint = rnd();
+        ctx.fillStyle =
+          tint > 0.72 ? '#3b6a91' : tint > 0.4 ? '#285073' : tint > 0.16 ? '#1f415e' : '#163148';
         ctx.fillRect(x + 3, y + 5, cw - 6, rh - 7);
+        // Subtle interior ceiling band
+        ctx.fillStyle = 'rgba(220,238,255,0.12)';
+        ctx.fillRect(x + 4, y + 6, cw - 8, 5);
+        if (lit) {
+          ectx.fillStyle = rnd() > 0.45 ? '#60a5fa' : '#f5c76b';
+          ectx.fillRect(x + 4, y + 6, cw - 8, rh - 9);
+        }
       }
     }
+    // Broad diagonal sky reflection streak across entire tower face
+    const sheen = ctx.createLinearGradient(0, 0, 512, 512);
+    sheen.addColorStop(0.2, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.45, 'rgba(210,235,255,0.14)');
+    sheen.addColorStop(0.55, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, 512, 512);
+
     return {
       map: track(setupTex(c, true, maxAnisotropy)),
       emissive: track(setupTex(ec, true, maxAnisotropy)),
@@ -628,6 +685,37 @@ export function createTextureBundle(maxAnisotropy: number): TextureBundle {
   rs.ctx.fillRect(0, 0, 128, 128);
   const radialShadow = track(setupTex(rs.c, true, maxAnisotropy, 1, 1, THREE.ClampToEdgeWrapping));
 
+  // --- Teakwood Deck Planking (Realistic Yacht/Boat Deck) ---
+  const tw = makeCanvas(256, 256);
+  tw.ctx.fillStyle = '#8d5b34';
+  tw.ctx.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 24) {
+    const shade = 128 + Math.floor(grnd() * 28);
+    tw.ctx.fillStyle = `rgb(${shade},${Math.floor(shade * 0.65)},${Math.floor(shade * 0.36)})`;
+    tw.ctx.fillRect(x + 2, 0, 20, 256);
+    tw.ctx.fillStyle = '#2d1c10';
+    tw.ctx.fillRect(x, 0, 2, 256);
+  }
+  const teakWood = track(setupTex(tw.c, true, maxAnisotropy, 1, 2));
+
+  // --- Urban Concrete Plaza Tiles (Replaces bare green lawns between city buildings) ---
+  const cp = makeCanvas(256, 256);
+  cp.ctx.fillStyle = '#8e9399';
+  cp.ctx.fillRect(0, 0, 256, 256);
+  for (let gx = 0; gx < 4; gx++) {
+    for (let gy = 0; gy < 4; gy++) {
+      const t = 132 + Math.floor(grnd() * 26);
+      cp.ctx.fillStyle = `rgb(${t},${t + 1},${t})`;
+      cp.ctx.fillRect(gx * 64 + 3, gy * 64 + 3, 58, 58);
+    }
+  }
+  for (let i = 0; i < 4000; i++) {
+    const v = 100 + Math.floor(grnd() * 65);
+    cp.ctx.fillStyle = `rgba(${v},${v},${v},0.25)`;
+    cp.ctx.fillRect(grnd() * 256, grnd() * 256, 2, 2);
+  }
+  const concretePlaza = track(setupTex(cp.c, true, maxAnisotropy, 4, 4));
+
   return {
     asphaltNS,
     asphaltEW,
@@ -641,6 +729,8 @@ export function createTextureBundle(maxAnisotropy: number): TextureBundle {
     storefronts,
     grass,
     water,
+    teakWood,
+    concretePlaza,
     billboards,
     stopSign,
     speedSign,
@@ -660,7 +750,7 @@ export interface HumanAppearance {
   hairHex: string;
   eyeHex: string;
   beard: boolean;
-  shirtStyle: 'jersey_col' | 'jersey_verde' | 'polo_dark' | 'hoodie' | 'jacket_denim' | 'guayabera';
+  shirtStyle: 'jersey_col' | 'jersey_verde' | 'polo_dark' | 'hoodie' | 'jacket_denim' | 'guayabera' | 'police_co';
   shirtHex: string;
   shirtAccent: string;
   pantsHex: string;
@@ -1000,6 +1090,38 @@ export function createShirtTexture(app: HumanAppearance): THREE.CanvasTexture {
         ctx.arc(256, y, 5, 0, Math.PI * 2);
         ctx.fill();
       }
+    } else if (app.shirtStyle === 'police_co') {
+      // Authentic Policía Nacional de Colombia uniform (olive green + lime reflective stripes + badge)
+      ctx.fillStyle = '#84cc16';
+      ctx.fillRect(0, 260, 512, 34);
+      ctx.fillRect(0, 312, 512, 18);
+      ctx.fillStyle = '#e5e7eb';
+      ctx.fillRect(0, 272, 512, 10);
+      // Button placket
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(246, 0, 20, 260);
+      ctx.fillStyle = '#111827';
+      [56, 110, 164, 218].forEach((by) => {
+        ctx.beginPath();
+        ctx.arc(256, by, 5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      // Golden chest badge & name tape
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(318, 128, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 26px "Chakra Petch", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('POLICÍA', 256, 224);
+      // Chest pocket flaps
+      ctx.fillStyle = 'rgba(0,0,0,0.24)';
+      ctx.fillRect(142, 116, 70, 20);
+      ctx.fillRect(300, 152, 66, 18);
     }
 
     // Subtle fabric fold shadows
